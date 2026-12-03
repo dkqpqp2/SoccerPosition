@@ -11,6 +11,7 @@ import {
 import AppLayout from "@/components/AppLayout";
 import LoungeHomeCard from "@/components/lounge/LoungeHomeCard";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
+import { isRoleFull } from "@/lib/roleLimits";
 
 type TeamRole = "owner" | "manager" | "coach" | "president" | "member" | "treasurer";
 
@@ -1023,10 +1024,15 @@ export default function Dashboard() {
                               onChange={(e) => changeRole(m.user_id, e.target.value as TeamRole)}
                               className="text-xs bg-white/5 border border-white/10 rounded-lg px-1.5 py-1 text-gray-400 focus:outline-none"
                             >
-                              <option value="manager">감독</option>
-                              <option value="coach">코치</option>
-                              <option value="president">회장</option>
-                              <option value="treasurer">총무</option>
+                              {(["manager", "coach", "president", "treasurer"] as const).map(r => {
+                                // 이 사람이 이미 그 역할이면 선택 가능, 아니면 정원이 남아 있어야 한다
+                                const full = m.role !== r && isRoleFull(r, team.members.filter(x => x.role === r).length);
+                                return (
+                                  <option key={r} value={r} disabled={full}>
+                                    {ROLE_LABEL[r]}{full ? " (정원 참)" : ""}
+                                  </option>
+                                );
+                              })}
                               <option value="member">팀원</option>
                             </select>
                             <button

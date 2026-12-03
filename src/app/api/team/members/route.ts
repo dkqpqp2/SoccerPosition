@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole, isOwner } from "@/lib/team";
+import { isLimitedRole, isRoleFull, roleFullMessage } from "@/lib/roleLimits";
 
 /** 역할 변경 */
 export async function PUT(req: NextRequest) {
@@ -23,6 +24,30 @@ export async function PUT(req: NextRequest) {
   }
   if (target_user_id === userId) {
     return NextResponse.json({ error: "자기 자신의 역할은 변경할 수 없어요." }, { status: 400 });
+  }
+
+  // 대상이 이 팀 소속인지 확인 (다른 팀 id를 섞어 보내도 이 팀 기준으로만 센다)
+  const { data: targetRows } = await supabaseAdmin
+    .from("team_users")
+    .select("role")
+    .eq("team_id", teamId)
+    .eq("user_id", target_user_id)
+    .limit(1);
+  const target = targetRows?.[0];
+  if (!target) return NextResponse.json({ error: "팀원을 찾을 수 없어요." }, { status: 404 });
+
+  // 역할별 최대 인원: 이미 그 역할인 사람은 그대로 통과, 아니면 정원이 남아 있어야 한다
+  if (isLimitedRole(new_role) && target.role !== new_role) {
+    const { count, error: countError } = await supabaseAdmin
+      .from("team_users")
+      .select("user_id", { count: "exact", head: true })
+      .eq("team_id", teamId)
+      .eq("role", new_role)
+      .neq("user_id", target_user_id);
+    if (countError) return NextResponse.json({ error: "현재 인원을 확인하지 못했어요." }, { status: 500 });
+    if (isRoleFull(new_role, count ?? 0)) {
+      return NextResponse.json({ error: roleFullMessage(new_role) }, { status: 409 });
+    }
   }
 
   const { error } = await supabaseAdmin
