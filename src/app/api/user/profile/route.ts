@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole } from "@/lib/team";
 import { isLoungeEnabled } from "@/lib/lounge";
+import { normalizeSport } from "@/lib/sports";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -15,7 +16,7 @@ export async function GET() {
   const [{ data: userData }, { data: teamData }, role] = await Promise.all([
     supabaseAdmin.from("users").select("name, email, image, position_1st, position_2nd, display_name, birth_year, kakao_name, jersey_number").eq("id", userId).single(),
     teamId
-      ? supabaseAdmin.from("teams").select("name, color, logo_url, invite_code, owner_id, uniform_info").eq("id", teamId).single()
+      ? supabaseAdmin.from("teams").select("name, color, logo_url, invite_code, owner_id, uniform_info, sport").eq("id", teamId).single()
       : Promise.resolve({ data: null }),
     teamId ? getUserRole(userId, teamId) : Promise.resolve(null),
   ]);
@@ -83,6 +84,8 @@ export async function GET() {
     avg_age,
     // 팀 라운지 메뉴 표시 여부 (허용 팀 목록은 서버 환경변수라 여기서 판단해서 내려준다)
     lounge_enabled: isLoungeEnabled(teamId),
+    // 팀 종목(null = 아직 안 고름). 화면은 비어 있거나 알 수 없는 값을 축구로 취급한다
+    sport: normalizeSport(teamData?.sport),
   });
 }
 

@@ -68,6 +68,17 @@ export async function getAssignmentPreview(id: string) {
   };
 }
 
+export async function getLineupPreview(id: string) {
+  const { data } = await supabaseAdmin
+    .from("baseball_lineups")
+    .select("name, matches(match_date, title)")
+    .eq("id", id)
+    .limit(1);
+  const row = data?.[0];
+  if (!row) return null;
+  return { name: row.name as string, match: firstOrSelf<MatchRef>(row.matches as MatchRef | MatchRef[]) };
+}
+
 export async function getScrimmagePreview(id: string) {
   const { data } = await supabaseAdmin
     .from("scrimmages")

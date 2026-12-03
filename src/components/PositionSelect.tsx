@@ -2,15 +2,20 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Check } from "lucide-react";
-import { POSITIONS, POSITION_GROUPS, POSITION_MAP } from "@/lib/positions";
+import { positionsFor, positionGroupsFor, positionMapFor } from "@/lib/positions";
+import type { Sport } from "@/lib/sports";
 
 interface Props {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  sport?: Sport; // 팀 종목(기본 축구 — 안 넘기는 기존 화면은 그대로)
 }
 
-export default function PositionSelect({ value, onChange, placeholder = "선택 안 함" }: Props) {
+export default function PositionSelect({ value, onChange, placeholder = "선택 안 함", sport = "soccer" }: Props) {
+  const POSITIONS = positionsFor(sport);
+  const POSITION_GROUPS = positionGroupsFor(sport);
+  const POSITION_MAP = positionMapFor(sport);
   const [open, setOpen] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);

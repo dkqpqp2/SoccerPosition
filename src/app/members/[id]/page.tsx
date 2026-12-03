@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 import { useAiConsent } from "@/components/AiConsent";
-import { POSITION_MAP } from "@/lib/positions";
+import { positionMapFor } from "@/lib/positions";
+import { effectiveSport, type Sport } from "@/lib/sports";
 
 interface MemberDetail {
   id: string;
@@ -59,6 +60,8 @@ export default function MemberDetailPage() {
   const [eval_,     setEval]      = useState<Evaluation>({ strengths: "", weaknesses: "", notes: "", ai_recommended_positions: [], updated_at: null });
   const [stat,      setStat]      = useState<PlayerStat | null>(null);
   const [userRole,  setUserRole]  = useState<string | null>(null);
+  const [sport,     setSport]     = useState<Sport>("soccer");
+  const POSITION_MAP = positionMapFor(sport);
   const [loading,   setLoading]   = useState(true);
   const [saving,    setSaving]    = useState(false);
   const [savedToast,setSavedToast]= useState(false);
@@ -123,6 +126,7 @@ export default function MemberDetailPage() {
     const members: MemberDetail[] = await membersRes.json();
 
     setUserRole(profile.role ?? null);
+    setSport(effectiveSport(profile.sport));
     const found = members.find(m => m.id === id) ?? null;
     setMember(found);
 
