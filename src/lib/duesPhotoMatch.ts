@@ -30,7 +30,7 @@ export interface MemberMatch {
   expected: number;
   amountResult: AmountResult;
   alreadyPaid: boolean;
-  /** 화면에서 처음부터 체크해 둘지 — 이름이 정확히 같고 금액이 설정 금액 이상일 때만 */
+  /** 화면에서 처음부터 회비로 체크해 둘지 — 이름이 정확히 같고 금액이 설정 금액과 똑같을 때만 (더 낸 금액은 회비가 아닐 수 있어서 총무가 고르게 한다) */
   suggestChecked: boolean;
 }
 
@@ -145,7 +145,7 @@ export function matchDeposits(rawDeposits: Deposit[], members: MatchMember[], mo
       expected,
       amountResult,
       alreadyPaid: m.paid,
-      suggestChecked: !m.paid && hit.nameMatch === "exact" && (amountResult === "ok" || amountResult === "over"),
+      suggestChecked: !m.paid && hit.nameMatch === "exact" && amountResult === "ok",
     });
   }
 
