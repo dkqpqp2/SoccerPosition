@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole } from "@/lib/team";
 import { isLoungeEnabled } from "@/lib/lounge";
+import { normalizeSport } from "@/lib/sports";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -38,13 +39,14 @@ export async function GET() {
   }
 
   const [{ data: team }, { data: members }, myRole] = await Promise.all([
-    supabaseAdmin.from("teams").select("id, name, color, logo_url, invite_code, owner_id, created_at").eq("id", teamId).single(),
+    supabaseAdmin.from("teams").select("id, name, color, logo_url, invite_code, owner_id, created_at, sport").eq("id", teamId).single(),
     supabaseAdmin.from("team_users").select("role, joined_at, user_id, users(id, name, email, image)").eq("team_id", teamId).order("joined_at", { ascending: true }),
     getUserRole(userId, teamId),
   ]);
 
   return NextResponse.json({
     ...team,
+    sport: normalizeSport(team?.sport), // null = 아직 안 고름(새 팀) — 알 수 없는 값도 null로 정리
     my_role: myRole,
     is_owner: myRole === "owner",
     can_manage: myRole === "owner" || myRole === "manager" || myRole === "coach" || myRole === "president",

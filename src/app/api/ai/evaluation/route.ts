@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getUserAndTeam, getUserRole, canFeedback } from "@/lib/team";
-import { POSITIONS } from "@/lib/positions";
+import { positionsFor } from "@/lib/positions";
+import { effectiveSport } from "@/lib/sports";
+import { supabaseAdmin } from "@/lib/supabase";
 import Anthropic from "@anthropic-ai/sdk";
 
 export async function POST(req: NextRequest) {
@@ -30,9 +32,14 @@ export async function POST(req: NextRequest) {
 
   const anthropic = new Anthropic({ apiKey });
 
+  // 팀 종목에 맞는 포지션 목록으로 추천·검증 (축구 팀은 기존과 동일)
+  const { data: teamRows } = await supabaseAdmin.from("teams").select("sport").eq("id", teamId).limit(1);
+  const sport = effectiveSport(teamRows?.[0]?.sport);
+  const POSITIONS = positionsFor(sport);
+  const sportName = sport === "baseball" ? "야구" : "축구";
   const positionList = POSITIONS.map(p => `${p.value}(${p.description})`).join(", ");
 
-  const prompt = `당신은 축구 코치의 선수 평가 작성을 돕는 어시스턴트입니다. 아래 선수 정보와 코치가 대충 적은 메모를 바탕으로, 더 구체적이고 읽기 좋은 장단점 평가와 추천 포지션을 작성해주세요.
+  const prompt = `당신은 ${sportName} 코치의 선수 평가 작성을 돕는 어시스턴트입니다. 아래 선수 정보와 코치가 대충 적은 메모를 바탕으로, 더 구체적이고 읽기 좋은 장단점 평가와 추천 포지션을 작성해주세요.
 
 선수 정보:
 - 이름: ${playerName}

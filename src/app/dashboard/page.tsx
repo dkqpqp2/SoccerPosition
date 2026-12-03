@@ -12,6 +12,8 @@ import AppLayout from "@/components/AppLayout";
 import LoungeHomeCard from "@/components/lounge/LoungeHomeCard";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
 import { isRoleFull } from "@/lib/roleLimits";
+import SportPicker from "@/components/SportPicker";
+import { SPORT_OPTIONS, type Sport } from "@/lib/sports";
 
 type TeamRole = "owner" | "manager" | "coach" | "president" | "member" | "treasurer";
 
@@ -31,6 +33,7 @@ interface TeamInfo {
   is_owner: boolean;
   can_manage: boolean;
   lounge_enabled?: boolean;
+  sport: Sport | null; // null = 아직 종목을 안 고른 새 팀
   members: TeamMember[];
 }
 
@@ -204,6 +207,22 @@ export default function Dashboard() {
     const res = await fetch("/api/dues/my-status");
     if (!res.ok) return;
     setMyDuesStatus(await res.json());
+  }
+
+  const [showSportChange, setShowSportChange] = useState(false);
+
+  // 종목을 저장한다. 실패하면 SportPicker에 보여줄 오류 문구를 돌려준다
+  async function saveSport(sport: Sport): Promise<string | null> {
+    const res = await fetch("/api/team/sport", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sport }),
+    });
+    if (!res.ok) return (await res.json().catch(() => ({}))).error ?? "종목을 저장하지 못했어요.";
+    setShowSportChange(false);
+    window.dispatchEvent(new Event("teamSwitch")); // 사이드바 메뉴를 새 종목에 맞게 다시 불러온다
+    await fetchTeam();
+    return null;
   }
 
   async function fetchTeam() {
@@ -501,8 +520,13 @@ export default function Dashboard() {
   const myOwnTeam = myTeams.find(t => t.is_mine);
   const activeTeamColor = myTeams.find(t => t.is_active)?.color || "#10b981";
 
+  // 새 팀(종목이 비어 있음)의 팀장이 처음 들어오면 다른 화면보다 먼저 종목을 고르게 한다. 기존 팀은 모두 종목이 정해져 있어 뜨지 않는다
+  const needsSport = !!team && team.is_owner && team.sport === null;
+
   return (
     <AppLayout title="홈">
+      {needsSport && <SportPicker current={null} onSelect={saveSport} />}
+      {showSportChange && team?.is_owner && <SportPicker current={team.sport} onSelect={saveSport} onCancel={() => setShowSportChange(false)} />}
       <div className="px-4 py-6 max-w-2xl mx-auto space-y-5">
 
         {/* 신규 팀장 온보딩: 팀 이름 → 팀원 초대 → 첫 경기 → 포지션 배정 (모두 끝내거나 닫으면 사라짐) */}
@@ -618,7 +642,13 @@ export default function Dashboard() {
                   )}
                 </div>
                 {/* 팀원 수 */}
-                <p className="text-xs text-gray-500">팀원 {team.members.length}명</p>
+                <p className="text-xs text-gray-500">
+                  팀원 {team.members.length}명
+                  {team.sport && <span> · {SPORT_OPTIONS.find(o => o.value === team.sport)?.label}</span>}
+                  {team.is_owner && (
+                    <button onClick={() => setShowSportChange(true)} className="ml-1.5 text-emerald-400 hover:text-emerald-300 font-semibold">종목 변경</button>
+                  )}
+                </p>
               </div>
               {/* 버튼 */}
               <div className="flex flex-col gap-2 shrink-0">

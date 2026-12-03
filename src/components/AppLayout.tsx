@@ -6,13 +6,14 @@ import { useState, useEffect } from "react";
 import {
   Home, Users, HeartPulse, LayoutGrid, Calendar, Target, FileText,
   Vote, Wallet, BarChart3, MessageCircle, Clapperboard, Handshake,
-  User, Bell, Lightbulb, X, Swords, PenTool, Share2, Shirt, DoorOpen, type LucideIcon,
+  User, Bell, Lightbulb, X, Swords, PenTool, Share2, Shirt, DoorOpen, ClipboardList, type LucideIcon,
 } from "lucide-react";
 import SpmLogo from "@/components/SpmLogo";
 import InAppUpdateBanner from "@/components/InAppUpdateBanner";
 import NativePushRegistrar from "@/components/NativePushRegistrar";
 import WebPushRegistrar from "@/components/WebPushRegistrar";
 import { syncAppBadge } from "@/lib/appBadge";
+import { effectiveSport, SOCCER_ONLY_PATHS, type Sport } from "@/lib/sports";
 
 export interface HelpItem {
   icon: string;
@@ -24,13 +25,14 @@ export interface HelpContent {
   items: HelpItem[];
 }
 
-const NAV_ITEMS: { path: string; icon: LucideIcon; label: string; managerOnly?: boolean; leaderOnly?: boolean; adminOnly?: boolean; ownerOnlyHidden?: boolean; loungeOnly?: boolean; group?: string }[] = [
+const NAV_ITEMS: { path: string; icon: LucideIcon; label: string; managerOnly?: boolean; leaderOnly?: boolean; adminOnly?: boolean; ownerOnlyHidden?: boolean; loungeOnly?: boolean; baseballOnly?: boolean; group?: string }[] = [
   { path: "/dashboard", icon: Home, label: "홈", group: "팀" },
   { path: "/members", icon: Users, label: "팀원 관리" },
   { path: "/status", icon: HeartPulse, label: "팀 현황" },
   { path: "/formations", icon: LayoutGrid, label: "포메이션", managerOnly: true, group: "경기" },
   { path: "/matches", icon: Calendar, label: "경기 관리" },
   { path: "/assign", icon: Target, label: "포지션 배정", managerOnly: true },
+  { path: "/lineup", icon: ClipboardList, label: "라인업", managerOnly: true, baseballOnly: true },
   { path: "/tactics", icon: PenTool, label: "전술판", managerOnly: true },
   { path: "/tactics/shared", icon: Share2, label: "전술 공유" },
   { path: "/feedback", icon: FileText, label: "경기 피드백" },
@@ -56,6 +58,7 @@ let sidebarCache: {
   userRole: string | null;
   teamId: string | null;
   loungeEnabled: boolean;
+  sport: Sport;
 } | null = null;
 
 // 모바일 하단 탭바는 그룹 단위(팀/경기/커뮤니티/관리)로 묶어서 표시
@@ -92,6 +95,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
   const [userRole, setUserRole] = useState<string | null>(() => sidebarCache?.userRole ?? null);
   const [teamId, setTeamId] = useState<string | null>(() => sidebarCache?.teamId ?? null);
   const [loungeEnabled, setLoungeEnabled] = useState(() => sidebarCache?.loungeEnabled ?? false);
+  const [sport, setSport] = useState<Sport>(() => sidebarCache?.sport ?? "soccer");
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   useEffect(() => { setOpenGroup(null); }, [pathname]);
@@ -103,6 +107,10 @@ export default function AppLayout({ children, title, helpContent }: { children: 
   // 게시판은 FC키싱구라미 전용
   const boardAllowed = teamId === process.env.NEXT_PUBLIC_BOARD_TEAM_ID;
 
+  // 종목별 메뉴: 야구 팀은 축구·풋살 전용 메뉴를 숨기고 라인업을 보여준다. 축구 팀은 지금과 똑같다
+  const sportAllows = (item: { path: string; baseballOnly?: boolean }) =>
+    sport === "baseball" ? !SOCCER_ONLY_PATHS.includes(item.path) : !item.baseballOnly;
+
   function fetchSidebarData() {
     fetch("/api/user/profile").then(r => r.json()).then(d => {
       const teamName = d.team_name ?? sidebarCache?.teamName ?? "우리팀";
@@ -112,6 +120,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
       const userRole = d.role ?? null;
       const teamId = d.team_id ?? null;
       const loungeEnabled = !!d.lounge_enabled;
+      const sport = effectiveSport(d.sport); // 비어 있거나 알 수 없는 값은 축구와 똑같이
       setTeamName(teamName);
       setTeamLogoUrl(teamLogoUrl);
       setAvgAge(avgAge);
@@ -119,7 +128,8 @@ export default function AppLayout({ children, title, helpContent }: { children: 
       setUserRole(userRole);
       setTeamId(teamId);
       setLoungeEnabled(loungeEnabled);
-      sidebarCache = { teamName, teamLogoUrl, avgAge, isOwner, userRole, teamId, loungeEnabled };
+      setSport(sport);
+      sidebarCache = { teamName, teamLogoUrl, avgAge, isOwner, userRole, teamId, loungeEnabled, sport };
     }).catch(() => {});
     fetch("/api/matching/requests").then(r => r.json()).then((data: { status: string }[]) => {
       if (Array.isArray(data)) setPendingMatches(data.filter(r => r.status === "pending").length);
@@ -189,6 +199,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
             if (item.ownerOnlyHidden && !isOwner) return false;
             if (item.path === "/board" && !boardAllowed) return false;
             if (item.loungeOnly && !loungeEnabled) return false;
+            if (!sportAllows(item)) return false;
             return true;
           }).map((item, idx) => {
             const active = pathname === item.path || (item.path !== "/dashboard" && pathname.startsWith(item.path));
@@ -391,6 +402,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
           if (item.ownerOnlyHidden && !isOwner) return false;
           if (item.path === "/board" && !boardAllowed) return false;
           if (item.loungeOnly && !loungeEnabled) return false;
+          if (!sportAllows(item)) return false;
           return true;
         });
         const groups = groupNavItems(visibleItems);

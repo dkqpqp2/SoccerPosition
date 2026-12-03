@@ -7,10 +7,11 @@ import {
   Zap, FileText, Users, AlertTriangle, Coffee, User, Check,
   StickyNote, Sparkles,
 } from "lucide-react";
-import { POSITION_MAP } from "@/lib/positions";
+import { positionMapFor } from "@/lib/positions";
 import AppLayout from "@/components/AppLayout";
 import PositionSelect from "@/components/PositionSelect";
 import CoachingTab from "@/components/members/CoachingTab";
+import { effectiveSport, type Sport } from "@/lib/sports";
 
 interface Member {
   id: string;
@@ -61,6 +62,7 @@ export default function MembersPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 10;
   const [userRole, setUserRole] = useState<string | null>(null);
+  const [sport, setSport] = useState<Sport>("soccer"); // 팀 종목 — 야구 팀은 코칭 탭(축구 기준 AI 가이드)을 숨기고 야구 포지션을 보여준다
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const canManage = userRole === "owner" || userRole === "manager" || userRole === "coach" || userRole === "president";
@@ -87,6 +89,7 @@ export default function MembersPage() {
     const res = await fetch("/api/user/profile");
     const data = await res.json();
     setUserRole(data.role ?? null);
+    setSport(effectiveSport(data.sport));
   }
 
   // 일반 팀원: 서버가 장단점 공개를 허용하는 팀이면 평가 탭을 보여 준다 (허용 안 하면 403 → 탭 숨김)
@@ -231,7 +234,7 @@ export default function MembersPage() {
             <FileText size={14} strokeWidth={2} /> 평가
           </button>
         )}
-        {canManage && (
+        {canManage && sport === "soccer" && (
           <button onClick={() => setTab("coaching")}
             className={`flex-1 py-3 text-sm font-bold transition-colors flex items-center justify-center gap-1 ${tab === "coaching" ? "text-violet-400 border-b-2 border-violet-400" : "text-gray-600 hover:text-gray-400"}`}>
             <Sparkles size={14} strokeWidth={2} /> 코칭
@@ -242,7 +245,7 @@ export default function MembersPage() {
       <div className="max-w-2xl mx-auto px-4 py-4 flex flex-col" style={{ minHeight: "calc(100vh - 140px)" }}>
 
         {/* ── 평가 탭 ── */}
-        {tab === "coaching" && canManage ? (
+        {tab === "coaching" && canManage && sport === "soccer" ? (
           <CoachingTab />
         ) : tab === "eval" ? (
           evalLoading ? (
@@ -285,7 +288,7 @@ export default function MembersPage() {
                 <MemberRow key={member.id} member={member} isLast={idx === displayedMembers.length - 1}
                   onEdit={handleEdit} onDelete={handleDelete} isMercenary={member.is_mercenary}
                   canManage={canManage} onDetail={id => router.push(`/members/${id}`)}
-                  onLink={m => setLinkTarget(m)} onToggleExcluded={toggleStatsExcluded} />
+                  onLink={m => setLinkTarget(m)} onToggleExcluded={toggleStatsExcluded} sport={sport} />
               ))}
             </div>
 
@@ -406,11 +409,11 @@ export default function MembersPage() {
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">1순위 포지션</label>
-                <PositionSelect value={form.position_1st} onChange={v => setForm({ ...form, position_1st: v })} />
+                <PositionSelect sport={sport} value={form.position_1st} onChange={v => setForm({ ...form, position_1st: v })} />
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">2순위 포지션</label>
-                <PositionSelect value={form.position_2nd} onChange={v => setForm({ ...form, position_2nd: v })} />
+                <PositionSelect sport={sport} value={form.position_2nd} onChange={v => setForm({ ...form, position_2nd: v })} />
               </div>
               {isOwnerRole ? (
                 <div>
@@ -563,11 +566,12 @@ function EvalCard({ ev, canEdit, onEdit }: {
 }
 
 /* ── 팀원 행 ── */
-function MemberRow({ member, isLast, onEdit, onDelete, isMercenary = false, canManage = false, onDetail, onLink, onToggleExcluded }: {
+function MemberRow({ member, isLast, onEdit, onDelete, isMercenary = false, canManage = false, onDetail, onLink, onToggleExcluded, sport = "soccer" }: {
   member: Member; isLast: boolean; onEdit: (m: Member) => void; onDelete: (m: Member) => void;
   canManage?: boolean; isMercenary?: boolean; onDetail?: (id: string) => void; onLink?: (m: Member) => void;
-  onToggleExcluded?: (m: Member) => void;
+  onToggleExcluded?: (m: Member) => void; sport?: Sport;
 }) {
+  const POSITION_MAP = positionMapFor(sport);
   const age = member.birth_year ? new Date().getFullYear() - member.birth_year : null;
   const isManual = !member.user_id; // 임의 추가된 팀원 (계정 없음)
 

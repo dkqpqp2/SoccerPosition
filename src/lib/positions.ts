@@ -1,3 +1,5 @@
+import type { Sport } from "./sports";
+
 export interface Position {
   value: string;
   label: string; // 표시용 (GK)
@@ -42,3 +44,39 @@ export const POSITION_GROUPS = [
 ];
 
 export const POSITION_MAP = Object.fromEntries(POSITIONS.map(p => [p.value, p]));
+
+// ── 야구 ──
+export const BASEBALL_POSITIONS: Position[] = [
+  { value: "P", label: "P", description: "투수" },
+  { value: "C", label: "C", description: "포수" },
+  { value: "1B", label: "1B", description: "1루수" },
+  { value: "2B", label: "2B", description: "2루수" },
+  { value: "3B", label: "3B", description: "3루수" },
+  { value: "SS", label: "SS", description: "유격수" },
+  { value: "LF", label: "LF", description: "좌익수" },
+  { value: "CF", label: "CF", description: "중견수" },
+  { value: "RF", label: "RF", description: "우익수" },
+  { value: "DH", label: "DH", description: "지명타자" },
+];
+
+export const BASEBALL_POSITION_GROUPS = [
+  { label: "투수·포수", values: ["P", "C"] },
+  { label: "내야", values: ["1B", "2B", "3B", "SS"] },
+  { label: "외야", values: ["LF", "CF", "RF"] },
+  { label: "지명타자", values: ["DH"] },
+];
+
+export const BASEBALL_POSITION_MAP = Object.fromEntries(BASEBALL_POSITIONS.map(p => [p.value, p]));
+
+// ── 종목별 선택 (축구는 위의 기존 값을 그대로 돌려준다) ──
+export function positionsFor(sport: Sport): Position[] {
+  return sport === "baseball" ? BASEBALL_POSITIONS : POSITIONS;
+}
+
+export function positionGroupsFor(sport: Sport): { label: string; values: string[] }[] {
+  return sport === "baseball" ? BASEBALL_POSITION_GROUPS : POSITION_GROUPS;
+}
+
+export function positionMapFor(sport: Sport): Record<string, Position> {
+  return sport === "baseball" ? BASEBALL_POSITION_MAP : POSITION_MAP;
+}

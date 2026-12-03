@@ -18,7 +18,8 @@ import NativePushSettings from "@/components/NativePushSettings";
 import { unregisterWebPush } from "@/components/WebPushRegistrar";
 import { syncAppBadge } from "@/lib/appBadge";
 import PositionSelect from "@/components/PositionSelect";
-import { POSITION_MAP } from "@/lib/positions";
+import { positionMapFor } from "@/lib/positions";
+import { effectiveSport } from "@/lib/sports";
 
 const REGIONS = ["서울", "경기", "인천", "부산", "대구", "대전", "광주", "울산", "세종", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"];
 const AGE_GROUPS = ["20대", "30대", "40대", "혼합"];
@@ -60,6 +61,7 @@ interface Profile {
   jersey_number: number | null;
   role: string | null;
   is_owner: boolean;
+  sport?: string | null;
 }
 
 interface MyEvaluation {
@@ -81,6 +83,8 @@ export default function MyPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const sport = effectiveSport(profile?.sport);
+  const POSITION_MAP = positionMapFor(sport);
   const [teamName, setTeamName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [useKakaoName, setUseKakaoName] = useState(true);
@@ -300,7 +304,7 @@ export default function MyPage() {
                       onClick={() => markReadAndGo(n)}
                       className="mt-2 text-xs font-bold text-emerald-400 hover:text-emerald-300 transition-colors flex items-center gap-1"
                     >
-                      {n.type === "vote_created" ? "투표 참여하기 →" : n.type === "match_created" ? "출석 체크하러 가기 →" : "포지션 확인하기 →"}
+                      {n.type === "vote_created" ? "투표 참여하기 →" : n.type === "match_created" ? "출석 체크하러 가기 →" : n.type === "lineup_published" ? "라인업 확인하기 →" : "포지션 확인하기 →"}
                     </button>
                   )}
                 </div>
@@ -492,11 +496,11 @@ export default function MyPage() {
               <>
                 <div>
                   <label className="text-xs text-gray-500 mb-1.5 block uppercase tracking-widest">1순위 포지션</label>
-                  <PositionSelect value={position1st} onChange={setPosition1st} />
+                  <PositionSelect sport={sport} value={position1st} onChange={setPosition1st} />
                 </div>
                 <div>
                   <label className="text-xs text-gray-500 mb-1.5 block uppercase tracking-widest">2순위 포지션</label>
-                  <PositionSelect value={position2nd} onChange={setPosition2nd} />
+                  <PositionSelect sport={sport} value={position2nd} onChange={setPosition2nd} />
                 </div>
               </>
             )}
