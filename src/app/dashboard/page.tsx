@@ -13,6 +13,7 @@ import LoungeHomeCard from "@/components/lounge/LoungeHomeCard";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
 import { isRoleFull } from "@/lib/roleLimits";
 import SportPicker from "@/components/SportPicker";
+import ImportMembersDialog from "@/components/members/ImportMembersDialog";
 import { SPORT_OPTIONS, type Sport } from "@/lib/sports";
 
 type TeamRole = "owner" | "manager" | "coach" | "president" | "member" | "treasurer";
@@ -42,6 +43,7 @@ interface MyTeamItem {
   name: string;
   color: string;
   role: TeamRole;
+  sport: Sport | null;
   is_mine: boolean;
   is_active: boolean;
 }
@@ -210,6 +212,25 @@ export default function Dashboard() {
   }
 
   const [showSportChange, setShowSportChange] = useState(false);
+  const [showNewTeam, setShowNewTeam] = useState(false);
+  const [newTeamName, setNewTeamName] = useState("");
+  const [showImport, setShowImport] = useState(false); // 새 팀을 만든 직후, 다른 내 팀에서 팀원을 가져오도록 권한다
+
+  // 종목별로 새 팀을 만든다. 만들어지면 그 팀으로 전환한다. 실패하면 SportPicker에 보여줄 오류 문구를 돌려준다
+  async function createTeam(sport: Sport): Promise<string | null> {
+    const res = await fetch("/api/team/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newTeamName, sport }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return typeof data?.error === "string" ? data.error : "팀을 만들지 못했어요.";
+    setShowNewTeam(false);
+    setNewTeamName("");
+    await switchTeam(data.id);
+    setShowImport(true); // 가져올 수 있는 다른 팀이 없으면 창이 조용히 닫힌다
+    return null;
+  }
 
   // 종목을 저장한다. 실패하면 SportPicker에 보여줄 오류 문구를 돌려준다
   async function saveSport(sport: Sport): Promise<string | null> {
@@ -516,8 +537,8 @@ export default function Dashboard() {
     );
   }
 
-  const joinedTeam = myTeams.find(t => !t.is_mine);
-  const myOwnTeam = myTeams.find(t => t.is_mine);
+  const joinedTeams = myTeams.filter(t => !t.is_mine);
+  const ownedTeams = myTeams.filter(t => t.is_mine);
   const activeTeamColor = myTeams.find(t => t.is_active)?.color || "#10b981";
 
   // 새 팀(종목이 비어 있음)의 팀장이 처음 들어오면 다른 화면보다 먼저 종목을 고르게 한다. 기존 팀은 모두 종목이 정해져 있어 뜨지 않는다
@@ -526,6 +547,29 @@ export default function Dashboard() {
   return (
     <AppLayout title="홈">
       {needsSport && <SportPicker current={null} onSelect={saveSport} />}
+      {showImport && team?.is_owner && (
+        <ImportMembersDialog closeIfNoSource onClose={() => setShowImport(false)} onDone={() => { void fetchMembers(); }} />
+      )}
+      {showNewTeam && (
+        <SportPicker
+          current={null}
+          title="새 팀 만들기"
+          description="종목마다 팀을 따로 만들어요. 팀 전환 탭으로 오갈 수 있어요."
+          confirmLabel="팀 만들기"
+          onSelect={createTeam}
+          onCancel={() => { setShowNewTeam(false); setNewTeamName(""); }}
+          extra={
+            <input
+              value={newTeamName}
+              onChange={e => setNewTeamName(e.target.value)}
+              maxLength={30}
+              placeholder="팀 이름"
+              aria-label="팀 이름"
+              className="w-full bg-gray-900 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          }
+        />
+      )}
       {showSportChange && team?.is_owner && <SportPicker current={team.sport} onSelect={saveSport} onCancel={() => setShowSportChange(false)} />}
       <div className="px-4 py-6 max-w-2xl mx-auto space-y-5">
 
@@ -561,38 +605,32 @@ export default function Dashboard() {
           </button>
         )}
 
-        {/* 팀 전환 탭 */}
+        {/* 팀 전환 탭 — 종목별로 팀을 여러 개 운영할 수 있어서 소유한 팀·가입한 팀을 전부 보여준다 */}
         {myTeams.length > 0 && (
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {myOwnTeam && (
+            {[...ownedTeams, ...joinedTeams].map(t => (
               <button
-                onClick={() => switchTeam(myOwnTeam.id)}
+                key={t.id}
+                onClick={() => switchTeam(t.id)}
                 disabled={switching}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${
-                  myOwnTeam.is_active
-                    ? "bg-emerald-500 text-black"
+                  t.is_active
+                    ? t.is_mine ? "bg-emerald-500 text-black" : "bg-blue-500 text-white"
                     : "bg-white/5 text-gray-400 hover:bg-white/10"
                 }`}
               >
-                <Home size={15} strokeWidth={2} /> 내 팀
-                <span className="text-xs opacity-75 font-normal truncate max-w-[80px]">{myOwnTeam.name}</span>
+                {t.is_mine ? <Home size={15} strokeWidth={2} /> : <Handshake size={15} strokeWidth={2} />}
+                {t.is_mine ? (ownedTeams.length > 1 ? "" : "내 팀") : "가입한 팀"}
+                <span className="text-xs opacity-75 font-normal truncate max-w-[100px]">{t.sport === "baseball" ? "⚾ " : ""}{t.name}</span>
               </button>
-            )}
-            {joinedTeam && (
-              <button
-                onClick={() => switchTeam(joinedTeam.id)}
-                disabled={switching}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${
-                  joinedTeam.is_active
-                    ? "bg-blue-500 text-white"
-                    : "bg-white/5 text-gray-400 hover:bg-white/10"
-                }`}
-              >
-                <Handshake size={15} strokeWidth={2} /> 가입한 팀
-                <span className="text-xs opacity-75 font-normal truncate max-w-[80px]">{joinedTeam.name}</span>
-              </button>
-            )}
-            {!joinedTeam && (
+            ))}
+            <button
+              onClick={() => setShowNewTeam(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-white/5 text-gray-400 hover:bg-white/10 border border-dashed border-white/10 transition-colors whitespace-nowrap"
+            >
+              + 새 팀 만들기
+            </button>
+            {joinedTeams.length === 0 && (
               <button
                 onClick={() => router.push("/join")}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-white/5 text-gray-400 hover:bg-white/10 border border-dashed border-white/10 transition-colors whitespace-nowrap"
@@ -645,7 +683,7 @@ export default function Dashboard() {
                 <p className="text-xs text-gray-500">
                   팀원 {team.members.length}명
                   {team.sport && <span> · {SPORT_OPTIONS.find(o => o.value === team.sport)?.label}</span>}
-                  {team.is_owner && (
+                  {team.is_owner && team.members.length <= 1 && (
                     <button onClick={() => setShowSportChange(true)} className="ml-1.5 text-emerald-400 hover:text-emerald-300 font-semibold">종목 변경</button>
                   )}
                 </p>

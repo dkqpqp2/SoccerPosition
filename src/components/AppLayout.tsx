@@ -14,6 +14,7 @@ import NativePushRegistrar from "@/components/NativePushRegistrar";
 import WebPushRegistrar from "@/components/WebPushRegistrar";
 import { syncAppBadge } from "@/lib/appBadge";
 import { effectiveSport, SOCCER_ONLY_PATHS, type Sport } from "@/lib/sports";
+import { applySportTheme, restoreSportTheme } from "@/lib/sportTheme";
 
 export interface HelpItem {
   icon: string;
@@ -99,6 +100,8 @@ export default function AppLayout({ children, title, helpContent }: { children: 
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   useEffect(() => { setOpenGroup(null); }, [pathname]);
+  // 종목을 서버에서 받기 전에도 마지막 테마를 먼저 적용(첫 화면이 초록으로 번쩍이지 않게)
+  useEffect(() => { if (sidebarCache) applySportTheme(sidebarCache.sport); else restoreSportTheme(); }, []);
 
   // 포메이션·포지션 배정은 관리자급(owner/manager/coach/president)에게만 표시
   const canManageNav = userRole === "owner" || userRole === "manager" || userRole === "coach" || userRole === "president";
@@ -129,6 +132,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
       setTeamId(teamId);
       setLoungeEnabled(loungeEnabled);
       setSport(sport);
+      applySportTheme(sport);
       sidebarCache = { teamName, teamLogoUrl, avgAge, isOwner, userRole, teamId, loungeEnabled, sport };
     }).catch(() => {});
     fetch("/api/matching/requests").then(r => r.json()).then((data: { status: string }[]) => {

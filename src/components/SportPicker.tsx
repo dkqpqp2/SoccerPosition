@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { SPORT_OPTIONS, type Sport } from "@/lib/sports";
 import { useNativeApp } from "@/lib/useNativeApp";
@@ -14,10 +14,18 @@ export default function SportPicker({
   current,
   onSelect,
   onCancel,
+  title = "어떤 종목 팀인가요?",
+  description,
+  confirmLabel = "이 종목으로 시작하기",
+  extra,
 }: {
   current: Sport | null;
   onSelect: (sport: Sport) => Promise<string | null>; // 실패하면 오류 문구를 돌려준다
   onCancel?: () => void;
+  title?: string;
+  description?: string; // 비우면 기본 안내 문구
+  confirmLabel?: string;
+  extra?: ReactNode; // 종목 목록 위에 끼워 넣을 내용(새 팀 만들기의 팀 이름 입력 등)
 }) {
   const [picked, setPicked] = useState<Sport | null>(current);
   const [busy, setBusy] = useState(false);
@@ -38,10 +46,12 @@ export default function SportPicker({
   return (
     <div className="fixed inset-0 z-[80] bg-gray-950/95 flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-label="종목 선택">
       <div className="w-full max-w-md">
-        <h1 className="text-xl font-black text-white text-center">어떤 종목 팀인가요?</h1>
+        <h1 className="text-xl font-black text-white text-center">{title}</h1>
         <p className="text-sm text-gray-500 text-center mt-1.5">
-          종목에 맞는 메뉴와 포지션이 보여요.{onCancel ? " 바꿔도 기존 기록은 지워지지 않아요." : " 나중에 팀장이 바꿀 수 있어요."}
+          {description ?? `종목에 맞는 메뉴와 포지션이 보여요.${onCancel ? " 바꿔도 기존 기록은 지워지지 않아요." : " 팀원이 생기기 전까지는 바꿀 수 있어요."}`}
         </p>
+
+        {extra && <div className="mt-5">{extra}</div>}
 
         <div className="mt-6 space-y-2.5">
           {SPORT_OPTIONS.map(o => {
@@ -84,7 +94,7 @@ export default function SportPicker({
             disabled={!picked || busy || webBlocked}
             className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black text-sm font-bold"
           >
-            {busy ? "저장 중…" : "이 종목으로 시작하기"}
+            {busy ? "저장 중…" : confirmLabel}
           </button>
         </div>
       </div>

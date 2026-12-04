@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import InstallPrompt from "@/components/InstallPrompt";
 import LineupView, { type LineupData } from "@/components/lineup/LineupView";
+import { applySportTheme } from "@/lib/sportTheme";
 
 interface SharedLineup extends LineupData {
   matches: { match_date: string; title: string | null } | null;
@@ -20,6 +21,8 @@ export default function ShareLineupPage() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<SharedLineup | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "missing">("loading");
+
+  useEffect(() => { applySportTheme("baseball"); }, []); // 야구 라인업은 항상 파란 테마
 
   useEffect(() => {
     fetch(`/api/share/lineup/${id}`)

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getUserAndTeam, getUserRole } from "@/lib/team";
+import { getUserAndTeam, getUserRole, getFirstOwnedTeamId } from "@/lib/team";
 import { isLoungeEnabled } from "@/lib/lounge";
 import { normalizeSport } from "@/lib/sports";
 
@@ -22,13 +22,7 @@ export async function GET() {
     .maybeSingle();
 
   if (!membership) {
-    const { data: myTeam } = await supabaseAdmin
-      .from("teams")
-      .select("id")
-      .eq("owner_id", userId)
-      .maybeSingle();
-
-    const fallbackTeamId = myTeam?.id ?? null;
+    const fallbackTeamId = await getFirstOwnedTeamId(userId); // 소유 팀이 여럿일 수 있어 첫 팀으로
     await supabaseAdmin
       .from("users")
       .update({ active_team_id: fallbackTeamId })

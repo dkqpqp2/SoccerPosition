@@ -20,6 +20,16 @@
   --color-emerald-600: #2f6548;
 }
 
+/* 야구 팀: 같은 emerald 클래스가 파란 계열로 보이게 변수만 덮어쓴다 (<html data-sport="baseball">, src/lib/sportTheme.ts) */
+html[data-sport="baseball"] {
+  --color-emerald-200: #c3d9f2;
+  --color-emerald-300: #9dbfe6;
+  --color-emerald-400: #5f93cf;
+  --color-emerald-500: #3f73b5;
+  --color-emerald-600: #2f5a94;
+  --color-emerald-900: #1b3558;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
