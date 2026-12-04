@@ -11,6 +11,20 @@ export async function getUserId(kakaoId: string): Promise<string | null> {
   return data?.id ?? null;
 }
 
+/**
+ * 내가 소유한 팀 중 가장 먼저 만든 팀(첫 팀). 한 사람이 종목별로 여러 팀을 소유할 수 있어서
+ * `.single()`로 찾으면 두 번째 팀부터 오류가 나므로 항상 이 함수를 쓴다. 소유한 팀이 없으면 null.
+ */
+export async function getFirstOwnedTeamId(userId: string): Promise<string | null> {
+  const { data } = await supabaseAdmin
+    .from("teams")
+    .select("id")
+    .eq("owner_id", userId)
+    .order("created_at", { ascending: true })
+    .limit(1);
+  return (data?.[0]?.id as string | undefined) ?? null;
+}
+
 /** active_team_id 기준으로 현재 팀 반환 */
 export async function getTeamId(userId: string): Promise<string | null> {
   const { data } = await supabaseAdmin

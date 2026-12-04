@@ -45,20 +45,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, team_name: team.name });
   }
 
-  // 이미 외부 팀에 가입돼있는지 확인 (내 팀 제외)
-  const { data: myTeam } = await supabaseAdmin
-    .from("teams")
-    .select("id")
-    .eq("owner_id", userId)
-    .single();
+  // 이미 외부 팀에 가입돼있는지 확인 (내가 소유한 팀은 전부 제외 — 종목별로 여러 팀을 소유할 수 있다)
+  const [{ data: ownedTeams }, { data: myTeamUsers }] = await Promise.all([
+    supabaseAdmin.from("teams").select("id").eq("owner_id", userId),
+    supabaseAdmin.from("team_users").select("team_id").eq("user_id", userId),
+  ]);
+  const ownedIds = new Set((ownedTeams ?? []).map(t => t.id as string));
+  const joinedTeams = (myTeamUsers ?? []).filter(tu => !ownedIds.has(tu.team_id as string));
 
-  const { data: joinedTeams } = await supabaseAdmin
-    .from("team_users")
-    .select("team_id")
-    .eq("user_id", userId)
-    .neq("team_id", myTeam?.id ?? "");
-
-  if (joinedTeams && joinedTeams.length >= 1) {
+  if (joinedTeams.length >= 1) {
     return NextResponse.json(
       { error: "이미 다른 팀에 가입돼있어요. 먼저 그 팀을 나가야 해요." },
       { status: 400 }

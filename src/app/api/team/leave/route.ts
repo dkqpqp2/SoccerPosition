@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getUserAndTeam, getUserRole } from "@/lib/team";
+import { getUserAndTeam, getUserRole, getFirstOwnedTeamId } from "@/lib/team";
 
 // POST /api/team/leave - 팀 나가기
 export async function POST() {
@@ -35,16 +35,12 @@ export async function POST() {
     .is("left_at", null);
 
   // 내 소유 팀으로 active_team_id 전환
-  const { data: myTeam } = await supabaseAdmin
-    .from("teams")
-    .select("id")
-    .eq("owner_id", userId)
-    .single();
+  const myTeamId = await getFirstOwnedTeamId(userId); // 소유 팀이 여럿일 수 있어 첫 팀으로
 
   await supabaseAdmin
     .from("users")
-    .update({ active_team_id: myTeam?.id ?? null })
+    .update({ active_team_id: myTeamId })
     .eq("id", userId);
 
-  return NextResponse.json({ success: true, redirect_team_id: myTeam?.id ?? null });
+  return NextResponse.json({ success: true, redirect_team_id: myTeamId });
 }

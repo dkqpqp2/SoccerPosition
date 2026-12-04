@@ -10,6 +10,7 @@ import {
 import { positionMapFor } from "@/lib/positions";
 import AppLayout from "@/components/AppLayout";
 import PositionSelect from "@/components/PositionSelect";
+import ImportMembersDialog from "@/components/members/ImportMembersDialog";
 import CoachingTab from "@/components/members/CoachingTab";
 import { effectiveSport, type Sport } from "@/lib/sports";
 
@@ -69,6 +70,7 @@ export default function MembersPage() {
   const [evalReadable, setEvalReadable] = useState(false); // 일반 팀원도 장단점을 볼 수 있는 팀인지(서버가 허용하면 true)
   const showEvalTab = canManage || evalReadable;
   const isOwnerRole = userRole === "owner";
+  const [showImport, setShowImport] = useState(false); // 다른 내 팀에서 팀원 가져오기(팀장만)
 
   // 계정 연결 모달
   const [linkTarget, setLinkTarget] = useState<Member | null>(null); // 연결할 임의 추가 멤버
@@ -209,6 +211,12 @@ export default function MembersPage() {
     ]}}>
       {/* 상단 버튼 */}
       <div className="flex justify-end gap-2 px-4 pt-4">
+        {isOwnerRole && tab !== "eval" && tab !== "coaching" && (
+          <button onClick={() => setShowImport(true)}
+            className="bg-white/10 hover:bg-white/15 text-white font-bold px-3 py-1.5 rounded-xl text-sm transition-colors">
+            다른 팀에서 가져오기
+          </button>
+        )}
         {canManage && tab !== "eval" && tab !== "coaching" && (
           <button
             onClick={() => { setForm({ name: "", position_1st: "", position_2nd: "", jersey_number: "", is_mercenary: true, is_cafe_mercenary: false, referrer: "" }); setEditId(null); setShowForm(true); }}
@@ -387,6 +395,7 @@ export default function MembersPage() {
       )}
 
       {/* 모달 폼 */}
+      {showImport && isOwnerRole && <ImportMembersDialog onClose={() => setShowImport(false)} onDone={() => { void fetchMembers(); }} />}
       {showForm && canManage && (
         <div className="fixed inset-0 z-50 bg-black/70 overflow-y-auto" onClick={() => { setShowForm(false); setEditId(null); setFormError(null); }}>
           <div className="flex min-h-full items-center justify-center px-4 py-6">

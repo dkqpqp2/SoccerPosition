@@ -50,11 +50,13 @@ export const authOptions: NextAuthOptions = {
 
       if (existing) {
         // 기존 유저 로그인 — 본인 팀 team_members에 없으면 자동 추가 (레거시 계정 보완)
-        const [{ data: ownerTeam }, { data: userDetail }] = await Promise.all([
-          supabaseAdmin.from("teams").select("id").eq("owner_id", existing.id).single(),
+        const [{ data: ownerTeams }, { data: userDetail }] = await Promise.all([
+          // 소유 팀이 여럿일 수 있어 .single() 대신 가장 먼저 만든 팀(자동 생성된 첫 팀)만 본다
+          supabaseAdmin.from("teams").select("id").eq("owner_id", existing.id).order("created_at", { ascending: true }).limit(1),
           supabaseAdmin.from("users").select("display_name, position_1st, position_2nd").eq("id", existing.id).single(),
         ]);
 
+        const ownerTeam = ownerTeams?.[0];
         if (ownerTeam) {
           // .single()은 중복 행이 이미 있으면 에러를 던지고 "없음"으로 처리돼서 로그인할 때마다 계속 또 추가되는 악순환이 생길 수 있음 — .limit(1)로 방어
           const { data: existingMembers } = await supabaseAdmin
