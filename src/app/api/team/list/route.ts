@@ -19,6 +19,14 @@ export async function GET() {
     .eq("id", userId)
     .single();
 
+  // 시작 팀은 따로 읽는다 — 컬럼이 아직 없어도 팀 목록은 정상으로 나오게
+  const { data: defaultRows } = await supabaseAdmin
+    .from("users")
+    .select("default_team_id")
+    .eq("id", userId)
+    .limit(1);
+  const defaultTeamId = (defaultRows?.[0] as { default_team_id?: string | null } | undefined)?.default_team_id ?? null;
+
   const { data: teamUsers } = await supabaseAdmin
     .from("team_users")
     .select("role, team_id, teams(id, name, color, logo_url, owner_id, sport)")
@@ -35,6 +43,7 @@ export async function GET() {
       role: tu.role,
       is_mine: t?.owner_id === userId,
       is_active: t?.id === user?.active_team_id,
+      is_default: !!defaultTeamId && t?.id === defaultTeamId,
     };
   });
 
