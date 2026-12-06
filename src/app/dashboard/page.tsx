@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
 import {
   Wallet, Home, Handshake, Users, Link2, Calendar, Check,
-  X, HelpCircle, Target, FileText, MessageCircle, User, Zap,
+  X, HelpCircle, Target, FileText, MessageCircle, User, Zap, Star,
   type LucideIcon,
 } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
@@ -47,6 +47,7 @@ interface MyTeamItem {
   sport: Sport | null;
   is_mine: boolean;
   is_active: boolean;
+  is_default?: boolean; // 앱을 켤 때 먼저 보여줄 시작 팀
 }
 
 type RsvpStatus = "attending" | "absent" | "maybe";
@@ -111,6 +112,8 @@ export default function Dashboard() {
   const router = useRouter();
   const [team, setTeam] = useState<TeamInfo | null>(null);
   const [myTeams, setMyTeams] = useState<MyTeamItem[]>([]);
+  const [startTeamSaving, setStartTeamSaving] = useState(false);
+  const [startTeamError, setStartTeamError] = useState("");
   const [copied, setCopied] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
@@ -403,6 +406,29 @@ export default function Dashboard() {
     setSwitching(false);
   }
 
+  // 앱을 새로 켤 때 먼저 보여줄 팀 지정/해제 (teamId가 null이면 해제)
+  async function setStartTeam(teamId: string | null) {
+    if (startTeamSaving) return;
+    setStartTeamSaving(true);
+    setStartTeamError("");
+    try {
+      const res = await fetch("/api/team/default", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ team_id: teamId }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setStartTeamError(d.error ?? "시작 팀을 저장하지 못했어요");
+      } else {
+        setMyTeams(prev => prev.map(t => ({ ...t, is_default: teamId !== null && t.id === teamId })));
+      }
+    } catch {
+      setStartTeamError("시작 팀을 저장하지 못했어요");
+    }
+    setStartTeamSaving(false);
+  }
+
   function copyInviteLink() {
     const link = `${window.location.origin}/join?code=${team?.invite_code}`;
     navigator.clipboard.writeText(link);
@@ -623,6 +649,7 @@ export default function Dashboard() {
                 {t.is_mine ? <Home size={15} strokeWidth={2} /> : <Handshake size={15} strokeWidth={2} />}
                 {t.is_mine ? (ownedTeams.length > 1 ? "" : "내 팀") : "가입한 팀"}
                 <span className="text-xs opacity-75 font-normal truncate max-w-[100px]">{t.sport === "baseball" ? "⚾ " : ""}{t.name}</span>
+                {t.is_default && <Star size={13} className="shrink-0 fill-current" aria-label="시작 팀" />}
               </button>
             ))}
             <button
@@ -641,6 +668,36 @@ export default function Dashboard() {
             )}
           </div>
         )}
+
+        {/* 시작 팀 — 팀이 둘 이상일 때만. 지정하면 앱을 새로 켤 때마다 이 팀이 먼저 열린다 */}
+        {myTeams.length > 1 && (() => {
+          const active = myTeams.find(t => t.is_active);
+          if (!active) return null;
+          return (
+            <div>
+              <button
+                type="button"
+                onClick={() => setStartTeam(active.is_default ? null : active.id)}
+                disabled={startTeamSaving}
+                aria-pressed={!!active.is_default}
+                className={`flex items-center gap-2 min-h-[44px] px-4 rounded-xl text-sm font-bold border transition-colors disabled:opacity-60 ${
+                  active.is_default
+                    ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                    : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
+                }`}
+              >
+                <Star size={15} className={active.is_default ? "fill-current" : ""} />
+                {active.is_default ? "시작 팀이에요 · 해제하기" : "이 팀을 앱 시작 팀으로"}
+              </button>
+              <p className="text-[11px] text-gray-600 mt-1.5 px-1">
+                {active.is_default
+                  ? "앱을 새로 켤 때마다 이 팀이 먼저 열려요."
+                  : "정해 두면 다른 팀을 보다 나가도 앱을 새로 켤 때 이 팀으로 열려요."}
+              </p>
+              {startTeamError && <p className="text-xs text-red-400 mt-1 px-1">{startTeamError}</p>}
+            </div>
+          );
+        })()}
 
         {/* 팀 카드 */}
         {team && (

@@ -12,6 +12,7 @@ import SpmLogo from "@/components/SpmLogo";
 import InAppUpdateBanner from "@/components/InAppUpdateBanner";
 import NativePushRegistrar from "@/components/NativePushRegistrar";
 import WebPushRegistrar from "@/components/WebPushRegistrar";
+import StartTeamApplier from "@/components/StartTeamApplier";
 import { syncAppBadge } from "@/lib/appBadge";
 import { effectiveSport, GEAR_TEXT, SOCCER_ONLY_PATHS, type Sport } from "@/lib/sports";
 import { applySportTheme, restoreSportTheme } from "@/lib/sportTheme";
@@ -165,6 +166,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
       <InAppUpdateBanner />
       <NativePushRegistrar />
       <WebPushRegistrar />
+      <StartTeamApplier />
 
       {/* ── 사이드바 (PC only) ── */}
       <aside
