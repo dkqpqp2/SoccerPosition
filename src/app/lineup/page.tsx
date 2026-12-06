@@ -7,6 +7,7 @@ import { Plus, Trash2, Pencil, ChevronLeft, Loader2, Bell, Link2 } from "lucide-
 import AppLayout from "@/components/AppLayout";
 import InstallPrompt from "@/components/InstallPrompt";
 import LineupView, { LineupDiamond, type LineupData } from "@/components/lineup/LineupView";
+import PickerSheet, { PickerButton, type PickerOption } from "@/components/lineup/PickerSheet";
 import { useNativeApp } from "@/lib/useNativeApp";
 import { BASEBALL_POSITIONS } from "@/lib/positions";
 
@@ -300,7 +301,27 @@ function LineupEditor({ existing, members, matches, onCancel, onSaved }: {
     }
   }
 
-  const selectCls = "w-full bg-gray-800 border border-white/10 rounded-lg px-2 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500";
+  // 선택 창(아래에서 올라오는 시트). 한 번에 하나만 열린다
+  const [sheet, setSheet] = useState<{ kind: "player" | "position" | "pitcher" | "match"; row?: number } | null>(null);
+
+  // 이미 쓰인 선수·포지션은 숨기지 않고 "N번 타자"처럼 이유와 함께 비활성으로 보여준다
+  const usedBy: Record<string, string> = {};
+  rows.forEach((r, i) => { if (r.member_id) usedBy[r.member_id] = `${i + 1}번 타자`; });
+  if (pitcher) usedBy[pitcher] = "투수";
+  bench.forEach(id => { usedBy[id] = "후보"; });
+
+  const playerOptions = (current: string): PickerOption[] =>
+    members.map(m => ({ value: m.id, label: label(m), disabled: m.id !== current && !!usedBy[m.id], note: m.id !== current ? usedBy[m.id] : undefined }));
+
+  const positionOptions = (rowIdx: number): PickerOption[] => {
+    const taken: Record<string, string> = {};
+    rows.forEach((r, i) => { if (i !== rowIdx && r.position) taken[r.position] = `${i + 1}번 타자`; });
+    return BASEBALL_POSITIONS
+      .filter(p => (useDh ? p.value !== "P" : p.value !== "DH"))
+      .map(p => ({ value: p.value, label: p.label, sub: p.description, disabled: !!taken[p.value], note: taken[p.value] }));
+  };
+
+  const nameById = (id: string) => (id ? label(memberById[id] ?? { id, name: "" }) : "");
 
   return (
     <div className="p-4 space-y-4 max-w-xl mx-auto">
@@ -316,18 +337,20 @@ function LineupEditor({ existing, members, matches, onCancel, onSaved }: {
 
       {!existing && matches.length > 0 && (
         <div>
-          <label className="block text-xs font-semibold text-gray-400 mb-1.5" htmlFor="lineup-match">경기 연결 (선택)</label>
-          <select id="lineup-match" value={matchId} onChange={e => setMatchId(e.target.value)} className={selectCls}>
-            <option value="">연결 안 함</option>
-            {matches.map(m => <option key={m.id} value={m.id}>{fmtDate(m.match_date)} · {m.title ?? "경기"}</option>)}
-          </select>
+          <p className="block text-xs font-semibold text-gray-400 mb-1.5">경기 연결 (선택)</p>
+          <PickerButton ariaLabel="경기 연결" value={matchId} placeholder="연결 안 함" className="w-full"
+            label={(() => { const m = matches.find(x => x.id === matchId); return m ? `${fmtDate(m.match_date)} · ${m.title ?? "경기"}` : ""; })()}
+            onClick={() => setSheet({ kind: "match" })} />
         </div>
       )}
 
-      <label className="flex items-center justify-between bg-gray-900 border border-white/5 rounded-xl px-4 py-3 cursor-pointer">
+      <button type="button" role="switch" aria-checked={useDh} onClick={() => toggleDh(!useDh)}
+        className="w-full flex items-center justify-between bg-gray-900 border border-white/5 rounded-xl px-4 min-h-[52px] text-left">
         <span className="text-sm font-semibold text-white">지명타자(DH) 사용</span>
-        <input type="checkbox" checked={useDh} onChange={e => toggleDh(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
-      </label>
+        <span className={`relative w-11 h-6 rounded-full transition-colors ${useDh ? "bg-emerald-500" : "bg-gray-700"}`}>
+          <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${useDh ? "translate-x-5" : ""}`} />
+        </span>
+      </button>
 
       {droppedSome && (
         <p className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
@@ -337,32 +360,20 @@ function LineupEditor({ existing, members, matches, onCancel, onSaved }: {
 
       <div className="bg-gray-900 border border-white/5 rounded-xl p-3 space-y-2">
         <p className="text-xs font-bold text-gray-500 px-1">타순</p>
-        {rows.map((r, i) => {
-          const takenPositions = new Set(rows.filter((_, idx) => idx !== i).map(x => x.position).filter(Boolean));
-          return (
-            <div key={i} className="flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-amber-500 text-black text-xs font-extrabold flex items-center justify-center shrink-0">{i + 1}</span>
-              <select aria-label={`${i + 1}번 타자 선수`} value={r.member_id} onChange={e => setRow(i, { member_id: e.target.value })} className={selectCls}>
-                <option value="">선수 선택</option>
-                {members.filter(m => m.id === r.member_id || !usedMembers.has(m.id)).map(m => <option key={m.id} value={m.id}>{label(m)}</option>)}
-              </select>
-              <select aria-label={`${i + 1}번 타자 포지션`} value={r.position} onChange={e => setRow(i, { position: e.target.value })} className={`${selectCls} !w-28 shrink-0`}>
-                <option value="">포지션</option>
-                {BASEBALL_POSITIONS
-                  .filter(p => (useDh ? p.value !== "P" : p.value !== "DH"))
-                  .filter(p => p.value === r.position || !takenPositions.has(p.value))
-                  .map(p => <option key={p.value} value={p.value}>{p.label} {p.description}</option>)}
-              </select>
-            </div>
-          );
-        })}
+        {rows.map((r, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <span className="w-6 h-6 rounded-full bg-amber-500 text-black text-xs font-extrabold flex items-center justify-center shrink-0">{i + 1}</span>
+            <PickerButton ariaLabel={`${i + 1}번 타자 선수`} value={r.member_id} label={nameById(r.member_id)} placeholder="선수 선택" className="flex-1 min-w-0"
+              onClick={() => setSheet({ kind: "player", row: i })} />
+            <PickerButton ariaLabel={`${i + 1}번 타자 포지션`} value={r.position} label={r.position} placeholder="포지션" className="w-24 shrink-0"
+              onClick={() => setSheet({ kind: "position", row: i })} />
+          </div>
+        ))}
         {useDh && (
           <div className="flex items-center gap-2 pt-1 border-t border-white/5">
             <span className="w-6 h-6 rounded-full bg-gray-700 text-gray-300 text-[10px] font-bold flex items-center justify-center shrink-0">투</span>
-            <select aria-label="투수 (타순 밖)" value={pitcher} onChange={e => { setPitcher(e.target.value); setError(""); }} className={selectCls}>
-              <option value="">투수 선택 (타순 밖)</option>
-              {members.filter(m => m.id === pitcher || !usedMembers.has(m.id)).map(m => <option key={m.id} value={m.id}>{label(m)}</option>)}
-            </select>
+            <PickerButton ariaLabel="투수 (타순 밖)" value={pitcher} label={nameById(pitcher)} placeholder="투수 선택 (타순 밖)" className="flex-1 min-w-0"
+              onClick={() => setSheet({ kind: "pitcher" })} />
           </div>
         )}
       </div>
@@ -396,6 +407,23 @@ function LineupEditor({ existing, members, matches, onCancel, onSaved }: {
         className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black font-bold py-3 rounded-xl text-sm">
         {saving ? "저장 중…" : "저장"}
       </button>
+
+      {sheet?.kind === "player" && sheet.row !== undefined && (
+        <PickerSheet title={`${sheet.row + 1}번 타자 선수`} options={playerOptions(rows[sheet.row].member_id)} value={rows[sheet.row].member_id}
+          clearLabel="비우기" onSelect={v => setRow(sheet.row!, { member_id: v })} onClose={() => setSheet(null)} />
+      )}
+      {sheet?.kind === "position" && sheet.row !== undefined && (
+        <PickerSheet title={`${sheet.row + 1}번 타자 포지션`} options={positionOptions(sheet.row)} value={rows[sheet.row].position}
+          clearLabel="비우기" onSelect={v => setRow(sheet.row!, { position: v })} onClose={() => setSheet(null)} />
+      )}
+      {sheet?.kind === "pitcher" && (
+        <PickerSheet title="투수 (타순 밖)" options={playerOptions(pitcher)} value={pitcher}
+          clearLabel="비우기" onSelect={v => { setPitcher(v); setError(""); }} onClose={() => setSheet(null)} />
+      )}
+      {sheet?.kind === "match" && (
+        <PickerSheet title="경기 연결" value={matchId} clearLabel="연결 안 함" onSelect={setMatchId} onClose={() => setSheet(null)}
+          options={matches.map(m => ({ value: m.id, label: fmtDate(m.match_date), sub: m.title ?? "경기" }))} />
+      )}
     </div>
   );
 }

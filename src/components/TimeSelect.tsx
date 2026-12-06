@@ -1,5 +1,7 @@
 "use client";
 
+import PickerSelect from "@/components/PickerSelect";
+
 interface Props {
   value: string; // "HH:MM"
   onChange: (val: string) => void;
@@ -19,23 +21,14 @@ export default function TimeSelect({ value, onChange, placeholder = "시간 선�
     onChange(`${hour || "00"}:${m}`);
   }
 
-  const selectCls = "flex-1 bg-gray-800 border border-white/10 text-white rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 appearance-none cursor-pointer";
+  const hourOptions = hours.map(h => ({ value: h, label: `${h}시` }));
+  const minuteOptions = minutes.map(m => ({ value: m, label: `${m}분` }));
 
   return (
-    <div className="flex gap-2 items-center">
-      <select value={hour} onChange={e => handleHour(e.target.value)} className={selectCls}>
-        <option value="" disabled>시</option>
-        {hours.map(h => (
-          <option key={h} value={h}>{h}시</option>
-        ))}
-      </select>
+    <div className="flex gap-2 items-center" aria-label={placeholder}>
+      <PickerSelect className="flex-1 min-w-0" title="시 선택" placeholder="시" value={hour} options={hourOptions} onChange={handleHour} />
       <span className="text-gray-500 font-bold shrink-0">:</span>
-      <select value={minute} onChange={e => handleMinute(e.target.value)} className={selectCls}>
-        <option value="" disabled>분</option>
-        {minutes.map(m => (
-          <option key={m} value={m}>{m}분</option>
-        ))}
-      </select>
+      <PickerSelect className="flex-1 min-w-0" title="분 선택" placeholder="분" value={minute} options={minuteOptions} onChange={handleMinute} />
     </div>
   );
 }

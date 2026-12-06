@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam } from "@/lib/team";
+import { parsePositionDiscount, resolveDuesAmount } from "@/lib/duesAmount";
 
 // GET /api/dues/my-status
 // 현재 유저의 이번 달 회비 납부 여부 반환
@@ -23,7 +24,7 @@ export async function GET() {
   // 팀 멤버 여부 확인 (mercenary 제외)
   const { data: memberRow } = await supabaseAdmin
     .from("team_members")
-    .select("id")
+    .select("id, position_1st, position_2nd")
     .eq("team_id", teamId)
     .eq("user_id", userId)
     .eq("is_mercenary", false)
@@ -44,7 +45,7 @@ export async function GET() {
   // 기본 회비 금액
   const { data: settings } = await supabaseAdmin
     .from("dues_settings")
-    .select("default_amount")
+    .select("*")
     .eq("team_id", teamId)
     .maybeSingle();
 
@@ -56,10 +57,16 @@ export async function GET() {
     .maybeSingle();
 
   const defaultAmount = settings?.default_amount ?? 0;
-  const effectiveAmount = memberSetting?.custom_amount ?? defaultAmount;
+  const { amount: effectiveAmount, source } = resolveDuesAmount({
+    defaultAmount,
+    customAmount: memberSetting?.custom_amount,
+    position1: memberRow.position_1st,
+    position2: memberRow.position_2nd,
+    discount: parsePositionDiscount(settings),
+  });
 
-  // 면제 상태면 미납 배너 숨김
-  if (memberSetting?.status === "exempt") {
+  // 면제 상태(또는 포지션 우대로 0원)면 미납 배너 숨김
+  if (memberSetting?.status === "exempt" || (source === "position" && effectiveAmount === 0)) {
     return NextResponse.json({ paid: true, amount: effectiveAmount, month });
   }
 

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole, canManageDues } from "@/lib/team";
+import { parsePositionDiscount, resolveDuesAmount } from "@/lib/duesAmount";
 
 function getMonthRange(month: string) {
   const [year, mon] = month.split("-").map(Number);
@@ -31,8 +32,8 @@ export async function POST(req: Request) {
   // targetUserId가 실제 이 팀 소속인지 검증 (is_manual이면 team_members.id, 아니면 team_members.user_id)
   // 중복/과거 team_members 행 대비 left_at 필터 + .limit(1)로 조회 (.maybeSingle()은 2건 이상이면 에러를 던짐)
   const { data: targetMembers } = is_manual
-    ? await supabaseAdmin.from("team_members").select("id").eq("id", targetUserId).eq("team_id", teamId).is("left_at", null).limit(1)
-    : await supabaseAdmin.from("team_members").select("id").eq("user_id", targetUserId).eq("team_id", teamId).is("left_at", null).limit(1);
+    ? await supabaseAdmin.from("team_members").select("id, position_1st, position_2nd").eq("id", targetUserId).eq("team_id", teamId).is("left_at", null).limit(1)
+    : await supabaseAdmin.from("team_members").select("id, position_1st, position_2nd").eq("user_id", targetUserId).eq("team_id", teamId).is("left_at", null).limit(1);
   if (!targetMembers?.length) return NextResponse.json({ error: "팀원을 찾을 수 없어요" }, { status: 404 });
 
   const { startDate, endDate, year, mon } = getMonthRange(month);
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
   // 항상 최신 기본 회비 조회
   const { data: settings } = await supabaseAdmin
     .from("dues_settings")
-    .select("default_amount")
+    .select("*")
     .eq("team_id", teamId)
     .maybeSingle();
   const currentDefault = settings?.default_amount ?? 0;
@@ -103,8 +104,8 @@ export async function POST(req: Request) {
     }
   }
 
-  // 이 멤버의 실제 납부 금액 (개인 설정 > 기본 금액) - 임의 추가 멤버는 설정 없음
-  let amount = dueAmount;
+  // 이 멤버의 실제 납부 금액 (개인 설정 > 포지션 우대 > 기본 금액) - 임의 추가 멤버는 개인 설정 없음
+  let customAmount: number | null = null;
   if (!is_manual) {
     const { data: memberSetting } = await supabaseAdmin
       .from("team_member_dues_settings")
@@ -112,8 +113,15 @@ export async function POST(req: Request) {
       .eq("team_id", teamId)
       .eq("user_id", targetUserId)
       .maybeSingle();
-    amount = memberSetting?.custom_amount ?? dueAmount;
+    customAmount = memberSetting?.custom_amount ?? null;
   }
+  const { amount } = resolveDuesAmount({
+    defaultAmount: dueAmount,
+    customAmount,
+    position1: targetMembers[0].position_1st,
+    position2: targetMembers[0].position_2nd,
+    discount: parsePositionDiscount(settings),
+  });
 
   let payError;
   if (is_manual) {

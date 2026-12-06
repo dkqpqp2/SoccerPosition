@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
+import PickerSelect from "@/components/PickerSelect";
+import { effectiveSport, GEAR_TEXT, type Sport } from "@/lib/sports";
+import { savedSport } from "@/lib/sportTheme";
 
 interface Category { id: string; name: string; sort_order: number }
 interface Member { id: string; name: string; jersey_number: number | null }
@@ -20,6 +23,7 @@ export default function UniformsPage() {
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState("");
+  const [sport, setSport] = useState<Sport>("soccer"); // 서버 응답 전에는 마지막으로 쓴 종목으로 문구를 맞춘다
 
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
@@ -31,6 +35,7 @@ export default function UniformsPage() {
     if (status === "unauthenticated") router.push("/");
     if (status === "authenticated") load();
   }, [status]);
+  useEffect(() => { const s = savedSport(); if (s) setSport(s); }, []);
 
   async function load() {
     setLoading(true);
@@ -38,7 +43,8 @@ export default function UniformsPage() {
       const res = await fetch("/api/uniforms");
       if (res.status === 403) { setForbidden(true); return; }
       if (!res.ok) throw new Error();
-      const data: { categories: Category[]; members: Member[]; records: { member_id: string; category_id: string }[] } = await res.json();
+      const data: { sport?: string; categories: Category[]; members: Member[]; records: { member_id: string; category_id: string }[] } = await res.json();
+      setSport(effectiveSport(data.sport));
       setCategories(data.categories);
       setMembers(data.members);
       setOwned(new Set(data.records.map(r => keyOf(r.member_id, r.category_id))));
@@ -137,10 +143,11 @@ export default function UniformsPage() {
     [members, owned, missingFilter]
   );
 
+  const gear = GEAR_TEXT[sport];
   const helpContent = {
     items: [
-      { icon: "👕", title: "보유 여부 체크", desc: "팀원별로 하계·동계 같은 항목을 가지고 있으면 체크해요. 칸을 누르면 바로 저장돼요." },
-      { icon: "➕", title: "항목 직접 추가", desc: "조끼, 신가드처럼 필요한 항목을 이름만 적어 추가할 수 있어요. 연필로 이름을 바꾸고, 휴지통으로 지워요." },
+      { icon: sport === "baseball" ? "⚾" : "👕", title: "보유 여부 체크", desc: gear.helpCheck },
+      { icon: "➕", title: "항목 직접 추가", desc: gear.helpAdd },
       { icon: "🔍", title: "없는 사람만 보기", desc: "'미보유만 보기'에서 항목을 고르면 그걸 아직 못 받은 팀원만 모아 볼 수 있어요." },
       { icon: "🔒", title: "볼 수 있는 사람", desc: "팀장·매니저·회장만 보고 고칠 수 있어요. 일반 팀원에게는 메뉴도 보이지 않아요." },
     ],
@@ -148,7 +155,7 @@ export default function UniformsPage() {
 
   if (status === "loading" || (status === "authenticated" && loading)) {
     return (
-      <AppLayout title="유니폼 관리" helpContent={helpContent}>
+      <AppLayout title={gear.menu} helpContent={helpContent}>
         <div className="flex items-center justify-center py-24">
           <div className="w-8 h-8 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
         </div>
@@ -158,16 +165,16 @@ export default function UniformsPage() {
 
   if (forbidden) {
     return (
-      <AppLayout title="유니폼 관리" helpContent={helpContent}>
+      <AppLayout title={gear.menu} helpContent={helpContent}>
         <div className="max-w-3xl mx-auto px-4 py-16 text-center text-sm text-gray-400">
-          유니폼 관리는 팀장·매니저·회장만 볼 수 있어요.
+          {gear.forbidden}
         </div>
       </AppLayout>
     );
   }
 
   return (
-    <AppLayout title="유니폼 관리" helpContent={helpContent}>
+    <AppLayout title={gear.menu} helpContent={helpContent}>
       <div className="max-w-3xl mx-auto px-4 py-6 flex flex-col gap-4">
 
         {error && (
@@ -182,7 +189,7 @@ export default function UniformsPage() {
               onChange={e => setNewName(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") addCategory(); }}
               maxLength={20}
-              placeholder="항목 추가 (예: 조끼, 신가드)"
+              placeholder={gear.addPlaceholder}
               className="flex-1 min-w-0 bg-gray-800 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500/50"
             />
             <button
@@ -195,16 +202,16 @@ export default function UniformsPage() {
           </div>
           {categories.length > 0 && (
             <div className="flex items-center gap-2 text-xs text-gray-400">
-              <label htmlFor="missing-filter" className="shrink-0">미보유만 보기</label>
-              <select
-                id="missing-filter"
+              <span className="shrink-0">미보유만 보기</span>
+              <PickerSelect
+                className="flex-1 min-w-0"
+                title="미보유만 보기"
+                placeholder="전체 팀원"
+                clearLabel="전체 팀원"
                 value={missingFilter}
-                onChange={e => setMissingFilter(e.target.value)}
-                className="bg-gray-800 border border-white/10 rounded-lg px-2 py-1.5 text-gray-200 focus:outline-none"
-              >
-                <option value="">전체 팀원</option>
-                {categories.map(c => <option key={c.id} value={c.id}>{c.name} 없는 팀원</option>)}
-              </select>
+                onChange={setMissingFilter}
+                options={categories.map(c => ({ value: c.id, label: `${c.name} 없는 팀원` }))}
+              />
             </div>
           )}
         </div>

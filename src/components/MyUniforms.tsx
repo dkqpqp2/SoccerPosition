@@ -2,21 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { Check, Shirt } from "lucide-react";
+import { effectiveSport, GEAR_TEXT, type Sport } from "@/lib/sports";
 
 interface Category { id: string; name: string }
 
-/** 마이페이지: 내가 가진 유니폼(하계·동계 등)을 직접 체크한다. 항목은 팀 관리자가 만든 것이 그대로 나오고, 체크하면 관리자 화면에도 반영된다. */
+/** 마이페이지: 내가 가진 유니폼·장비(축구는 하계·동계, 야구는 글러브·배트 등)를 직접 체크한다. 항목은 팀 관리자가 만든 것이 그대로 나오고, 체크하면 관리자 화면에도 반영된다. */
 export default function MyUniforms() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [owned, setOwned] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [sport, setSport] = useState<Sport>("soccer");
 
   useEffect(() => {
     fetch("/api/uniforms/me")
       .then(r => (r.ok ? r.json() : null))
-      .then((data: { categories: Category[]; owned: string[] } | null) => {
+      .then((data: { sport?: string; categories: Category[]; owned: string[] } | null) => {
         if (!data) return;
+        setSport(effectiveSport(data.sport));
         setCategories(data.categories);
         setOwned(new Set(data.owned));
       })
@@ -51,7 +54,7 @@ export default function MyUniforms() {
 
   return (
     <div className="bg-gray-900 border border-white/5 rounded-2xl p-5">
-      <h2 className="font-bold text-white mb-1 text-sm flex items-center gap-2"><Shirt size={15} strokeWidth={2} /> 내 유니폼</h2>
+      <h2 className="font-bold text-white mb-1 text-sm flex items-center gap-2"><Shirt size={15} strokeWidth={2} /> {GEAR_TEXT[sport].mine}</h2>
       <p className="text-xs text-gray-500 mb-3">가지고 있는 것을 눌러 체크해 주세요. 팀 관리자도 볼 수 있어요.</p>
       <div className="flex flex-wrap gap-2">
         {categories.map(c => {
