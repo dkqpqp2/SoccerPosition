@@ -11,6 +11,12 @@ export function applySportTheme(sport: Sport | null): void {
   try { localStorage.setItem(KEY, sport ?? ""); } catch { /* 저장 못 해도 화면엔 영향 없음 */ }
 }
 
+/** 마지막으로 쓴 종목(서버 응답 전에 문구를 맞추는 용도). 모르면 null */
+export function savedSport(): Sport | null {
+  if (typeof window === "undefined") return null;
+  try { return localStorage.getItem(KEY) === "baseball" ? "baseball" : null; } catch { return null; }
+}
+
 /** 종목을 서버에서 받기 전 첫 화면이 초록으로 번쩍이지 않도록, 마지막으로 쓴 종목을 먼저 적용한다 */
 export function restoreSportTheme(): void {
   if (typeof document === "undefined") return;

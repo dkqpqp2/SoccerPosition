@@ -38,6 +38,7 @@ export async function GET() {
   if (records.error) return NextResponse.json({ error: records.error.message }, { status: 500 });
 
   return NextResponse.json({
+    sport: cats.sport,
     categories: cats.data,
     owned: (records.data ?? []).map(r => r.category_id as string),
   });

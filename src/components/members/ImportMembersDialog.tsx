@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { SPORT_OPTIONS, normalizeSport, type Sport } from "@/lib/sports";
+import PickerSelect from "@/components/PickerSelect";
 
 interface TeamItem { id: string; name: string; role: string; sport: Sport | null; is_active: boolean }
 interface SourceMember { id: string; name: string; jersey_number: number | null; already_in_team: boolean }
@@ -124,12 +125,9 @@ export default function ImportMembersDialog({ onClose, onDone, closeIfNoSource =
                 이름과 등번호를 복사해요{sameSport ? "(같은 종목이라 포지션도 함께)" : ". 종목이 다르면 포지션은 비워요"}. 한 번만 복사하고, 이후에는 두 팀이 따로 움직여요.
               </p>
               <div>
-                <label className="block text-xs font-semibold text-gray-400 mb-1.5" htmlFor="import-source">가져올 팀</label>
-                <select id="import-source" value={sourceId} onChange={e => setSourceId(e.target.value)}
-                  className="w-full bg-gray-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                  <option value="">팀 선택</option>
-                  {sources.map(t => <option key={t.id} value={t.id}>{t.name}{t.sport ? ` (${sportLabel(t.sport)})` : ""}</option>)}
-                </select>
+                <p className="block text-xs font-semibold text-gray-400 mb-1.5">가져올 팀</p>
+                <PickerSelect className="w-full" title="가져올 팀" placeholder="팀 선택" value={sourceId} onChange={setSourceId}
+                  options={sources.map(t => ({ value: t.id, label: `${t.name}${t.sport ? ` (${sportLabel(t.sport)})` : ""}` }))} />
               </div>
 
               {sourceId && members === null && <div className="flex justify-center py-6 text-gray-500"><Loader2 className="animate-spin" size={18} /></div>}

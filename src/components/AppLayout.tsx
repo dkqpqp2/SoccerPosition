@@ -13,7 +13,7 @@ import InAppUpdateBanner from "@/components/InAppUpdateBanner";
 import NativePushRegistrar from "@/components/NativePushRegistrar";
 import WebPushRegistrar from "@/components/WebPushRegistrar";
 import { syncAppBadge } from "@/lib/appBadge";
-import { effectiveSport, SOCCER_ONLY_PATHS, type Sport } from "@/lib/sports";
+import { effectiveSport, GEAR_TEXT, SOCCER_ONLY_PATHS, type Sport } from "@/lib/sports";
 import { applySportTheme, restoreSportTheme } from "@/lib/sportTheme";
 
 export interface HelpItem {
@@ -111,6 +111,8 @@ export default function AppLayout({ children, title, helpContent }: { children: 
   const boardAllowed = teamId === process.env.NEXT_PUBLIC_BOARD_TEAM_ID;
 
   // 종목별 메뉴: 야구 팀은 축구·풋살 전용 메뉴를 숨기고 라인업을 보여준다. 축구 팀은 지금과 똑같다
+  // 같은 메뉴라도 종목에 따라 이름이 다르다 (유니폼 관리 → 야구는 장비 관리)
+  const navLabel = (item: { path: string; label: string }) => (item.path === "/uniforms" ? GEAR_TEXT[sport].menu : item.label);
   const sportAllows = (item: { path: string; baseballOnly?: boolean }) =>
     sport === "baseball" ? !SOCCER_ONLY_PATHS.includes(item.path) : !item.baseballOnly;
 
@@ -228,7 +230,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
                       ? "text-emerald-400 bg-emerald-500/10"
                       : "text-gray-400 hover:text-white hover:bg-white/5"
                 } ${collapsed ? "justify-center" : ""}`}
-                title={collapsed ? (locked ? `${item.label} (개발중)` : item.label) : undefined}
+                title={collapsed ? (locked ? `${navLabel(item)} (개발중)` : navLabel(item)) : undefined}
               >
                 {active && !locked && (
                   <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-emerald-400 rounded-r-full" />
@@ -243,7 +245,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
                 </span>
                 {!collapsed && (
                   <span className="truncate flex-1 flex items-center justify-between">
-                    <span className={locked ? "opacity-40" : ""}>{item.label}</span>
+                    <span className={locked ? "opacity-40" : ""}>{navLabel(item)}</span>
                     {locked ? (
                       <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-800 text-gray-600 border border-gray-700">
                         개발중
@@ -447,7 +449,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
                           )}
                         </span>
                         <span className={`text-[9px] font-medium text-center leading-tight ${locked ? "opacity-40" : ""}`}>
-                          {locked ? "개발중" : item.label}
+                          {locked ? "개발중" : navLabel(item)}
                         </span>
                       </button>
                     );

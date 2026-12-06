@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 import DuesPhotoCheckModal from "@/components/DuesPhotoCheckModal";
+import { effectiveSport, type Sport } from "@/lib/sports";
+import { positionsFor, positionMapFor } from "@/lib/positions";
 
 interface DueMember {
   user_id: string | null;
@@ -17,6 +19,7 @@ interface DueMember {
   status: string | null;
   custom_amount: number | null;
   effective_amount: number;
+  position_discounted?: boolean; // 포지션 우대로 금액이 정해짐
   paid: boolean;
   paid_at: string | null;
   payment_amount: number | null;
@@ -201,6 +204,15 @@ export default function DuesPage() {
   const [initialInput, setInitialInput] = useState("");
   const [initialSaving, setInitialSaving] = useState(false);
 
+  // 포지션 우대 (힘든 포지션 회비 면제·할인): 야구 포수, 축구 골키퍼 등
+  const [sport, setSport] = useState<Sport>("soccer");
+  const [positionDiscount, setPositionDiscount] = useState<{ positions: string[]; amount: number } | null>(null);
+  const [pdEditing, setPdEditing] = useState(false);
+  const [pdPositions, setPdPositions] = useState<string[]>([]);
+  const [pdAmount, setPdAmount] = useState("0");
+  const [pdSaving, setPdSaving] = useState(false);
+  const [pdError, setPdError] = useState("");
+
   // 멤버 설정 패널
   const [openPanel, setOpenPanel] = useState<string | null>(null);
 
@@ -240,6 +252,8 @@ export default function DuesPage() {
     if (duesRes.ok) {
       const d = await duesRes.json();
       setDefaultAmount(d.default_amount ?? 0);
+      setSport(effectiveSport(d.sport));
+      setPositionDiscount(d.position_discount ?? null);
       setMembers(d.members ?? []);
       setExpenses(d.expenses ?? []);
       setIncome(d.income ?? []);
@@ -281,6 +295,39 @@ export default function DuesPage() {
     });
     setDefaultSaving(false);
     if (res.ok) { setEditingDefault(false); load(); }
+  };
+
+  // 포지션 우대 편집 열기 (처음이면 종목의 대표 포지션 — 야구 포수, 축구 골키퍼 — 과 면제(0원)로 시작)
+  const openPositionDiscount = () => {
+    setPdError("");
+    setPdPositions(positionDiscount?.positions ?? [sport === "baseball" ? "C" : "GK"]);
+    setPdAmount(String(positionDiscount?.amount ?? 0));
+    setPdEditing(true);
+  };
+
+  const savePositionDiscount = async (disable = false) => {
+    setPdError("");
+    const amount = Number(pdAmount);
+    if (!disable) {
+      if (pdPositions.length === 0) { setPdError("우대할 포지션을 한 개 이상 골라 주세요."); return; }
+      if (pdAmount.trim() === "" || !Number.isInteger(amount) || amount < 0) { setPdError("금액은 0원 이상 숫자로 입력해 주세요. (0원이면 면제)"); return; }
+    }
+    setPdSaving(true);
+    try {
+      const res = await fetch("/api/dues/settings", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ position_discount: disable ? null : { positions: pdPositions, amount } }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setPdError(data.error ?? "저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        return;
+      }
+      setPdEditing(false);
+      load();
+    } finally {
+      setPdSaving(false);
+    }
   };
 
   // 초기 잔액 저장
@@ -395,17 +442,21 @@ export default function DuesPage() {
     if (res.ok) load();
   };
 
+  // 포지션 우대로 0원(면제)인 팀원은 미납이 아니라 "면제"로 따로 보여 준다 (이미 납부 처리된 사람은 납부 완료 그대로)
+  const isExempt = (m: DueMember) => !m.paid && !m.is_former && !!m.position_discounted && m.effective_amount === 0;
   const paid = members.filter(m => m.paid);
-  const unpaid = members.filter(m => !m.paid && !m.is_former); // 강퇴 멤버는 일괄납부 대상 제외
+  const exempt = members.filter(isExempt);
+  const unpaid = members.filter(m => !m.paid && !m.is_former && !isExempt(m)); // 강퇴 멤버는 일괄납부 대상 제외
   const monthCollected = paid.reduce((s, m) => s + (m.payment_amount ?? 0), 0);
-  const paidRate = members.length > 0 ? (paid.length / members.length) * 100 : 0;
+  const payableCount = members.length - exempt.length;
+  const paidRate = payableCount > 0 ? (paid.length / payableCount) * 100 : 0;
 
   // 멤버 행 렌더
   const renderRow = (m: DueMember, isLast: boolean) => {
     const rowKey = m.member_id;
     const isOpen = openPanel === rowKey;
     const isChecked = selected.has(rowKey);
-    const isSelectable = canManage && !m.paid && !m.is_former;
+    const isSelectable = canManage && !m.paid && !m.is_former && !isExempt(m);
 
     return (
       <div key={rowKey}>
@@ -418,6 +469,8 @@ export default function DuesPage() {
           {/* 납부 여부 표시 / 미납자는 체크박스 */}
           {m.paid ? (
             <Check size={16} strokeWidth={2.5} className="shrink-0 text-emerald-400" />
+          ) : isExempt(m) ? (
+            <span className="text-[10px] shrink-0 w-5 text-center text-gray-500">–</span>
           ) : canManage && !m.is_former ? (
             <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
               isChecked ? "border-emerald-400 bg-emerald-400" : "border-gray-600"
@@ -440,6 +493,11 @@ export default function DuesPage() {
             {m.is_former && (
               <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 bg-gray-500/15 text-gray-500 border-gray-500/30">
                 강퇴
+              </span>
+            )}
+            {m.position_discounted && !m.is_former && (
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
+                {m.effective_amount === 0 ? "면제" : "포지션 우대"}
               </span>
             )}
             {m.status && !m.is_former && (
@@ -491,6 +549,7 @@ export default function DuesPage() {
       { icon: "💵", title: "월별 회비 설정", desc: "상단 설정 버튼으로 월별 회비 금액을 지정해요. 팀원별로 납부 여부를 관리할 수 있어요." },
       { icon: "✅", title: "납부 완료 처리", desc: "미납자 이름을 눌러 체크한 뒤 하단 '납부완료' 버튼으로 한 번에 처리해요." },
       { icon: "☑️", title: "전체 선택", desc: "'전체 선택' 버튼으로 미납자 전원을 한 번에 체크하고 납부 처리할 수 있어요." },
+      { icon: "🛡️", title: "포지션 우대", desc: "포수·골키퍼처럼 힘든 포지션은 회비를 면제하거나 깎아 줄 수 있어요. 기본 회비 아래 '포지션 우대'에서 설정해요." },
       { icon: "💸", title: "기타 수입/지출", desc: "수입·지출 탭에서 벌금·찬조금 등 기타 수입과 지출을 기록할 수 있어요." },
       { icon: "📊", title: "잔액 현황", desc: "잔액 탭에서 총 수납·기타 수입·지출·잔액을 한눈에 볼 수 있어요." },
     ]}}>
@@ -547,6 +606,86 @@ export default function DuesPage() {
           )}
         </div>
 
+        {/* 포지션 우대 카드 — 힘든 포지션(야구 포수, 축구 골키퍼 등)의 회비를 면제하거나 깎아 준다 */}
+        {(canManage || positionDiscount) && (
+          <div className="bg-gray-900 rounded-lg p-4 border border-white/5">
+            <div className="flex items-center justify-between mb-1">
+              <div>
+                <p className="text-xs text-gray-500 font-semibold uppercase tracking-widest">포지션 우대</p>
+                <p className="text-[10px] text-gray-600 mt-0.5">
+                  {sport === "baseball" ? "포수처럼" : "골키퍼처럼"} 힘든 포지션은 회비를 면제하거나 깎아 줄 수 있어요
+                </p>
+              </div>
+              {canManage && !pdEditing && (
+                <div className="flex items-center gap-3">
+                  <button onClick={openPositionDiscount} className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold">
+                    {positionDiscount ? "수정" : "설정하기"}
+                  </button>
+                  {positionDiscount && (
+                    <button onClick={() => savePositionDiscount(true)} disabled={pdSaving}
+                      className="text-xs text-red-400 hover:text-red-300 font-semibold disabled:opacity-40">
+                      끄기
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {pdEditing ? (
+              <div className="flex flex-col gap-3 mt-3">
+                <div>
+                  <p className="text-[10px] text-gray-500 font-semibold mb-1.5">우대할 포지션</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {positionsFor(sport).map(p => {
+                      const on = pdPositions.includes(p.value);
+                      return (
+                        <button key={p.value} type="button" aria-pressed={on}
+                          onClick={() => setPdPositions(prev => on ? prev.filter(v => v !== p.value) : [...prev, p.value])}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                            on ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" : "bg-gray-800 text-gray-400 border-white/10 hover:border-white/20"}`}>
+                          {p.label} <span className="text-[10px] font-normal opacity-70">{p.description}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-[10px] text-gray-500 font-semibold mb-1.5">이 포지션의 회비 <span className="font-normal text-gray-600">(0원이면 면제)</span></p>
+                  <div className="relative">
+                    <input type="number" inputMode="numeric" min={0} value={pdAmount} onChange={e => setPdAmount(e.target.value)}
+                      className="w-full bg-gray-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500/50 pr-8" />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-500">원</span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-gray-500 leading-relaxed">
+                  팀원 프로필의 1·2지망 포지션 중 하나라도 해당하면 적용돼요. 개인 회비를 따로 정한 팀원은 그 금액이 우선이에요. 이미 납부 처리된 달은 그대로 두고, 아직 납부 전인 사람부터 바뀌어요.
+                </p>
+                {pdError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{pdError}</p>}
+                <div className="flex gap-2">
+                  <button onClick={() => savePositionDiscount()} disabled={pdSaving}
+                    className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-white text-sm font-bold">
+                    {pdSaving ? "저장 중..." : "저장"}
+                  </button>
+                  <button onClick={() => setPdEditing(false)} className="px-4 py-2.5 text-gray-500 hover:text-white text-sm">취소</button>
+                </div>
+              </div>
+            ) : positionDiscount ? (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {positionDiscount.positions.map(v => (
+                  <span key={v} className="text-xs font-bold px-2 py-0.5 rounded-full border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">
+                    {positionMapFor(sport)[v]?.description ?? v}
+                  </span>
+                ))}
+                <span className="text-sm font-bold text-white ml-1">
+                  {positionDiscount.amount === 0 ? "회비 면제" : `${fmt(positionDiscount.amount)}`}
+                </span>
+              </div>
+            ) : (
+              <p className="text-sm text-gray-600 mt-1">꺼져 있어요</p>
+            )}
+          </div>
+        )}
+
         {/* 월 네비게이션 */}
         <div className="flex items-center justify-between bg-gray-900 rounded-lg px-4 py-3 border border-white/5">
           <button onClick={() => setMonth(p => { const pr = prevM(p); return pr < MIN_MONTH ? p : pr; })}
@@ -565,7 +704,7 @@ export default function DuesPage() {
           <div className="bg-gray-900 rounded-xl px-4 py-3 border border-white/5">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs text-gray-500 font-semibold">{getMonthLabel(month)} 납부 현황</span>
-              <span className="text-sm font-bold text-emerald-400">{paid.length}/{members.length}명 · {fmt(monthCollected)}</span>
+              <span className="text-sm font-bold text-emerald-400">{paid.length}/{payableCount}명 · {fmt(monthCollected)}</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="flex-1 h-1.5 bg-gray-800 rounded-full overflow-hidden">
@@ -686,6 +825,14 @@ export default function DuesPage() {
                       )}
                     </div>
                     {unpaid.map((m, i) => renderRow(m, i === unpaid.length - 1))}
+                  </div>
+                )}
+                {exempt.length > 0 && (
+                  <div className={paid.length > 0 || unpaid.length > 0 ? "border-t border-white/5" : ""}>
+                    <div className="px-4 pt-4 pb-2">
+                      <p className="text-[10px] text-gray-600 uppercase tracking-widest font-semibold">면제 · {exempt.length}명</p>
+                    </div>
+                    {exempt.map((m, i) => renderRow(m, i === exempt.length - 1))}
                   </div>
                 )}
                 {/* 상태별 현황 요약 */}

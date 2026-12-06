@@ -33,6 +33,7 @@ export async function GET() {
   if (recordsRes.error) return NextResponse.json({ error: recordsRes.error.message }, { status: 500 });
 
   return NextResponse.json({
+    sport: cats.sport,
     categories: cats.data,
     members: membersRes.data ?? [],
     records: recordsRes.data ?? [],

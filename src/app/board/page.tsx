@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
 import { Camera, Megaphone, Pencil, X, type LucideIcon } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
+import PickerSelect from "@/components/PickerSelect";
 import ReportBlockMenu from "@/components/ReportBlockMenu";
 import { useUgcTerms } from "@/components/UgcTerms";
 import { compressImage } from "@/lib/imageCompress";
@@ -490,14 +491,12 @@ export default function BoardPage() {
 
               {/* 연도 / 카테고리 */}
               <div className="grid grid-cols-2 gap-2">
-                <select value={upYear} onChange={e => setUpYear(Number(e.target.value))} className={inputCls}>
-                  {[CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2].map(y => (
-                    <option key={y} value={y}>{y}년</option>
-                  ))}
-                </select>
-                <select value={upCat} onChange={e => setUpCat(e.target.value)} className={inputCls}>
-                  {UP_CATS.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
+                <PickerSelect title="연도" placeholder="연도" value={String(upYear)}
+                  options={[CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2].map(y => ({ value: String(y), label: `${y}년` }))}
+                  onChange={v => setUpYear(Number(v))} />
+                <PickerSelect title="카테고리" placeholder="카테고리" value={upCat}
+                  options={UP_CATS.map(c => ({ value: c, label: c }))}
+                  onChange={setUpCat} />
               </div>
 
               {uploadError && (

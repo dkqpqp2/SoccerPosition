@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam } from "@/lib/team";
+import { parsePositionDiscount, resolveDuesAmount } from "@/lib/duesAmount";
+import { effectiveSport } from "@/lib/sports";
 
 // GET /api/dues/monthly?month=2026-06
 export async function GET(req: Request) {
@@ -28,8 +30,9 @@ export async function GET(req: Request) {
     { data: dueData },
     { data: expenses },
     { data: incomeList },
+    { data: teamRows },
   ] = await Promise.all([
-    supabaseAdmin.from("team_members").select("id, user_id, name, left_at").eq("team_id", teamId).eq("is_mercenary", false),
+    supabaseAdmin.from("team_members").select("id, user_id, name, left_at, position_1st, position_2nd").eq("team_id", teamId).eq("is_mercenary", false),
     supabaseAdmin.from("dues_settings").select("*").eq("team_id", teamId).maybeSingle(),
     supabaseAdmin.from("team_member_dues_settings").select("*").eq("team_id", teamId),
     supabaseAdmin
@@ -41,9 +44,12 @@ export async function GET(req: Request) {
       .maybeSingle(),
     supabaseAdmin.from("dues_expenses").select("*").eq("team_id", teamId).order("used_at", { ascending: false }),
     supabaseAdmin.from("dues_income").select("*").eq("team_id", teamId).order("received_at", { ascending: false }),
+    supabaseAdmin.from("teams").select("sport").eq("id", teamId).limit(1),
   ]);
 
   const defaultAmount = duesSettings?.default_amount ?? 0;
+  const positionDiscount = parsePositionDiscount(duesSettings);
+  const sport = effectiveSport(teamRows?.[0]?.sport);
   const due = dueData ?? null;
 
   // 이달 납부 기록
@@ -114,7 +120,13 @@ export async function GET(req: Request) {
       const payment = isManual
         ? payments.find((p) => p.member_id === tm.id)
         : payments.find((p) => p.user_id === tm.user_id);
-      const effectiveAmount = setting?.custom_amount ?? defaultAmount;
+      const { amount: effectiveAmount, source } = resolveDuesAmount({
+        defaultAmount,
+        customAmount: setting?.custom_amount,
+        position1: tm.position_1st,
+        position2: tm.position_2nd,
+        discount: positionDiscount,
+      });
       const displayName = tm.user_id ? (userMap[tm.user_id] ?? tm.name) : tm.name;
       return {
         user_id: tm.user_id,
@@ -125,6 +137,7 @@ export async function GET(req: Request) {
         status: setting?.status ?? null,
         custom_amount: setting?.custom_amount ?? null,
         effective_amount: effectiveAmount,
+        position_discounted: source === "position", // 포지션 우대로 금액이 정해진 팀원
         paid: !!payment,
         paid_at: payment?.paid_at ?? null,
         payment_amount: payment?.amount ?? null,
@@ -152,6 +165,8 @@ export async function GET(req: Request) {
   return NextResponse.json({
     due,
     default_amount: defaultAmount,
+    sport,
+    position_discount: positionDiscount,
     members,
     expenses: enrichedExpenses,
     income: enrichedIncome,

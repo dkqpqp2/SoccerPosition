@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
+import PickerSelect from "@/components/PickerSelect";
 import LoungeHomeCard from "@/components/lounge/LoungeHomeCard";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
 import { isRoleFull } from "@/lib/roleLimits";
@@ -1087,22 +1088,21 @@ export default function Dashboard() {
                         </span>
                         {team.is_owner && m.role !== "owner" && (
                           <div className="flex gap-1 shrink-0">
-                            <select
+                            <PickerSelect
+                              className="text-xs !min-h-[32px] !px-2 !py-1"
+                              title={`${m.users?.name ?? "팀원"} 역할 변경`}
+                              placeholder="역할"
                               value={m.role}
-                              onChange={(e) => changeRole(m.user_id, e.target.value as TeamRole)}
-                              className="text-xs bg-white/5 border border-white/10 rounded-lg px-1.5 py-1 text-gray-400 focus:outline-none"
-                            >
-                              {(["manager", "coach", "president", "treasurer"] as const).map(r => {
-                                // 이 사람이 이미 그 역할이면 선택 가능, 아니면 정원이 남아 있어야 한다
-                                const full = m.role !== r && isRoleFull(r, team.members.filter(x => x.role === r).length);
-                                return (
-                                  <option key={r} value={r} disabled={full}>
-                                    {ROLE_LABEL[r]}{full ? " (정원 참)" : ""}
-                                  </option>
-                                );
-                              })}
-                              <option value="member">팀원</option>
-                            </select>
+                              onChange={v => changeRole(m.user_id, v as TeamRole)}
+                              options={[
+                                ...(["manager", "coach", "president", "treasurer"] as const).map(r => {
+                                  // 이 사람이 이미 그 역할이면 선택 가능, 아니면 정원이 남아 있어야 한다
+                                  const full = m.role !== r && isRoleFull(r, team.members.filter(x => x.role === r).length);
+                                  return { value: r, label: ROLE_LABEL[r], disabled: full, note: full ? "정원 참" : undefined };
+                                }),
+                                { value: "member", label: "팀원" },
+                              ]}
+                            />
                             <button
                               onClick={() => kickMember(m.user_id, m.users?.name)}
                               className="text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10 px-2 py-1 rounded-lg transition-colors"
