@@ -104,6 +104,16 @@ export function buildPlaybackSteps(tokens: Token[], arrows: Arrow[], aspect = 1.
   return steps;
 }
 
+/** 재생할 때 상대 선수가 따라가는 움직임 화살표의 id — 화면에서 우리 쪽 화살표와 다르게 그리려고 쓴다 */
+export function opponentMoveArrowIds(tokens: Token[], arrows: Arrow[], aspect = 1.4): Set<string> {
+  const team = new Map(tokens.map(t => [t.id, t.team] as const));
+  const ids = new Set<string>();
+  for (const step of buildPlaybackSteps(tokens, arrows, aspect)) {
+    for (const m of step.moves) if (team.get(m.tokenId) === "opp") ids.add(m.arrow.id);
+  }
+  return ids;
+}
+
 export function playbackTotalMs(steps: PlaybackStep[]): number {
   return steps.reduce((sum, s) => sum + s.durationMs, 0);
 }

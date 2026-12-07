@@ -2,10 +2,10 @@
 
 import { useRef, useState } from "react";
 import {
-  arrowLabelPos, arrowPath, LINE_COLORS, MAX_ARROWS, positionColor,
+  arrowLabelPos, arrowPath, LINE_COLORS, MAX_ARROWS, OPP_LINE_COLOR, positionColor,
   type Arrow, type LineMode, type LineType, type Token,
 } from "@/lib/tacticsBoard";
-import type { Positions } from "@/lib/tacticsPlayback";
+import { opponentMoveArrowIds, type Positions } from "@/lib/tacticsPlayback";
 
 // 이모지는 기기마다 모양이 달라서 체크무늬 축구공을 SVG로 직접 그린다 (전술판 페이지와 같은 모양)
 const pentagon = (cx: number, cy: number, r: number, rotDeg: number) =>
@@ -108,6 +108,7 @@ export default function TacticsPitch({
   }
 
   const seqByType: Record<LineType, number> = { move: 0, pass: 0 };
+  const oppArrowIds = opponentMoveArrowIds(tokens, arrows);
 
   return (
     <div
@@ -132,10 +133,16 @@ export default function TacticsPitch({
               <polygon points="0 0, 3 1.5, 0 3" fill={LINE_COLORS[t]} />
             </marker>
           ))}
+          <marker id="lounge-arrowhead-opp" markerWidth="3" markerHeight="3" refX="2.4" refY="1.5" orient="auto">
+            <polygon points="0 0, 3 1.5, 0 3" fill={OPP_LINE_COLOR} />
+          </marker>
         </defs>
-        {arrows.map(a => (
-          <path key={a.id} d={arrowPath(a)} stroke={LINE_COLORS[a.type]} strokeWidth={1.4} fill="none" vectorEffect="non-scaling-stroke" markerEnd={`url(#lounge-arrowhead-${a.type})`} />
-        ))}
+        {arrows.map(a => {
+          const isOpp = oppArrowIds.has(a.id);
+          return (
+            <path key={a.id} d={arrowPath(a)} stroke={isOpp ? OPP_LINE_COLOR : LINE_COLORS[a.type]} strokeWidth={1.4} strokeDasharray={isOpp ? "3 2" : undefined} fill="none" vectorEffect="non-scaling-stroke" markerEnd={`url(#lounge-arrowhead-${isOpp ? "opp" : a.type})`} />
+          );
+        })}
         {draft && (
           <path
             d={arrowPath({ ...draft, mode: lineMode })}
@@ -157,7 +164,7 @@ export default function TacticsPitch({
           <div
             key={a.id}
             className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-black text-white shadow"
-            style={{ left: `${pos.x}%`, top: `${pos.y}%`, background: LINE_COLORS[a.type] }}
+            style={{ left: `${pos.x}%`, top: `${pos.y}%`, background: oppArrowIds.has(a.id) ? "#64748b" : LINE_COLORS[a.type] }}
           >
             {seqByType[a.type]}
           </div>
