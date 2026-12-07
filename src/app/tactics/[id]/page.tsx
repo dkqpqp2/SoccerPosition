@@ -801,14 +801,14 @@ export default function TacticsBoardPage() {
           style={{ paddingBottom: isHalf ? "80%" : "140%", background: "linear-gradient(180deg, #166534 0%, #14532d 40%, #15803d 60%, #166534 100%)" }}
         >
           {isHalf ? (
-            // 반코트: 위쪽이 골라인(y=4). 가로 1%≈0.68m, 세로 1%≈0.54m 기준으로 골 에어리어·페널티 박스·페널티 아크를 그림
+            // 반코트: 위쪽이 골라인(y=4). 가로 1%≈0.68m, 세로 1%≈0.36m(보이는 깊이 약 36m, 박스 안을 넓게 보려고 세로로 늘림) 기준으로 골 에어리어·페널티 박스·페널티 아크를 그림
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={1}>
               <path d="M2 100 V4 H98 V100" vectorEffect="non-scaling-stroke" />
               <rect x="44.6" y="0.4" width="10.8" height="3.6" stroke="rgba(255,255,255,0.5)" vectorEffect="non-scaling-stroke" />
-              <rect x="36.5" y="4" width="27" height="10.1" vectorEffect="non-scaling-stroke" />
-              <rect x="20.35" y="4" width="59.3" height="30.3" vectorEffect="non-scaling-stroke" />
-              <path d="M39.2 34.3 A13.5 16.8 0 0 0 60.8 34.3" vectorEffect="non-scaling-stroke" />
-              <ellipse cx="50" cy="24.2" rx="0.6" ry="0.5" fill="rgba(255,255,255,0.4)" stroke="none" />
+              <rect x="36.5" y="4" width="27" height="15.3" vectorEffect="non-scaling-stroke" />
+              <rect x="20.35" y="4" width="59.3" height="45.8" vectorEffect="non-scaling-stroke" />
+              <path d="M39.2 49.8 A13.5 25.4 0 0 0 60.8 49.8" vectorEffect="non-scaling-stroke" />
+              <ellipse cx="50" cy="34.6" rx="0.6" ry="0.5" fill="rgba(255,255,255,0.4)" stroke="none" />
               <circle cx="2" cy="4" r="1" fill="rgba(250,204,21,0.6)" stroke="none" />
               <circle cx="98" cy="4" r="1" fill="rgba(250,204,21,0.6)" stroke="none" />
             </svg>
