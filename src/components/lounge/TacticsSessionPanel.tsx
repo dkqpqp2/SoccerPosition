@@ -47,7 +47,7 @@ function EmptyNote({ children }: { children: React.ReactNode }) {
 
 // ── 설명하는 사람: 판 고르기 ──
 function BoardPicker({ otherPresenter, onPick, onCancel }: { otherPresenter: Presenter | null; onPick: (b: BoardSnapshot) => void; onCancel?: () => void }) {
-  const [list, setList] = useState<{ id: string; title: string; formation_name: string }[] | null>(null);
+  const [list, setList] = useState<{ id: string; title: string; formation_name: string; view?: string }[] | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [formation, setFormation] = useState(SOCCER_FORMATIONS.includes("4-3-3") ? "4-3-3" : SOCCER_FORMATIONS[0]);
@@ -68,6 +68,8 @@ function BoardPicker({ otherPresenter, onPick, onCancel }: { otherPresenter: Pre
       const r = await fetch(`/api/tactics/${id}`);
       if (!r.ok) throw new Error("load");
       const d = await r.json();
+      // 반코트 전술판은 라운지가 전체 코트로만 그려서 좌표가 틀어지므로 쓰지 않는다
+      if (d.view === "half") { setError("반코트 전술판은 아직 라운지에서 쓸 수 없어요."); return; }
       const board = sanitizeBoard({ title: d.title, tokens: d.tokens, arrows: d.arrows });
       if (!board || board.tokens.length === 0) throw new Error("empty");
       onPick(board);
@@ -106,11 +108,11 @@ function BoardPicker({ otherPresenter, onPick, onCancel }: { otherPresenter: Pre
         <h3 className="text-white font-black text-sm mb-2">저장해 둔 전술판</h3>
         {list === null ? (
           <p className="text-gray-500 text-sm">불러오는 중…</p>
-        ) : list.length === 0 ? (
+        ) : list.filter(b => b.view !== "half").length === 0 ? (
           <p className="text-gray-500 text-sm">{error ? "" : "저장해 둔 전술판이 없어요"}</p>
         ) : (
           <div className="space-y-1.5">
-            {list.map(b => (
+            {list.filter(b => b.view !== "half").map(b => (
               <button
                 key={b.id}
                 onClick={() => void pickSaved(b.id)}
@@ -122,6 +124,9 @@ function BoardPicker({ otherPresenter, onPick, onCancel }: { otherPresenter: Pre
               </button>
             ))}
           </div>
+        )}
+        {list !== null && list.some(b => b.view === "half") && (
+          <p className="text-gray-500 text-[11px] mt-2">반코트 전술판(코너킥 등)은 아직 라운지에서 쓸 수 없어요.</p>
         )}
         {error && <p className="text-amber-300 text-xs mt-2">{error}</p>}
       </div>
