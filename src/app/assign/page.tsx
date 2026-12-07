@@ -14,6 +14,8 @@ import { FORMATIONS, Formation, PositionSlot, SOCCER_FORMATIONS, FUTSAL_FORMATIO
 import KakaoShare from "@/components/KakaoShare";
 import AppLayout from "@/components/AppLayout";
 import { useAiConsent } from "@/components/AiConsent";
+import PickerSelect, { type PickerOption } from "@/components/PickerSelect";
+import { normalizeBackups, setBackup, substituteBackup, backupSlotsOf, type BackupSlots } from "@/lib/assignBackups";
 
 interface Member {
   id: string;
@@ -61,6 +63,7 @@ interface SavedAssignment {
   formation_id: string;
   formation_slots: PositionSlot[];
   result: Record<string, Member | null>;
+  backups?: Record<string, (Member | null)[]> | null; // 자리별 후보 [후보1, 후보2]
   created_at: string;
 }
 
@@ -77,6 +80,8 @@ function AssignContent() {
   const [loadedFormationSlots, setLoadedFormationSlots] = useState<PositionSlot[] | null>(null);
   const [loadedAssignmentId, setLoadedAssignmentId] = useState<string | null>(null);
   const [assigned, setAssigned] = useState<Record<string, Member | null>>({});
+  // 자리별 후보(후보1·후보2). 선발(assigned)과 따로 두어 쿼터 출전 집계에는 들어가지 않는다. 화면·저장에는 backupsView(정리본)를 쓴다
+  const [backups, setBackups] = useState<Record<string, (Member | null)[]>>({});
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [conflictChoices, setConflictChoices] = useState<Record<string, string>>({});
   const [popup, setPopup] = useState<SlotPopup | null>(null);
@@ -156,6 +161,7 @@ function AssignContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           result: assigned,
+          backups: backupsView,
           formation_name: formation.name,
           formation_id: selectedFormation,
           formation_slots: formation.slots,
@@ -172,6 +178,7 @@ function AssignContent() {
           formation_id: selectedFormation,
           formation_slots: formation.slots,
           result: assigned,
+          backups: backupsView,
           match_id: matchId || null,
           attending_members: attendingIds.size > 0 ? members.filter(m => attendingIds.has(m.id)) : null,
         }),
@@ -219,6 +226,7 @@ function AssignContent() {
     if (saved.formation_id) setSelectedFormation(saved.formation_id);
     if (saved.formation_slots) setLoadedFormationSlots(saved.formation_slots);
     setAssigned(saved.result);
+    setBackups(saved.backups ?? {});
     setLoadedAssignmentId(saved.id);
     setSaveSessionName(saved.session_name);
     setAiSummary(null);
@@ -228,6 +236,8 @@ function AssignContent() {
       const assignedMemberIds = new Set(
         Object.values(saved.result).filter(Boolean).map(m => m!.id)
       );
+      // 후보로 올려 둔 팀원도 참가 인원에 넣어서 후보 선택·투입 목록에 나오게
+      Object.values(saved.backups ?? {}).forEach(pair => pair.forEach(m => { if (m) assignedMemberIds.add(m.id); }));
       setAttendingIds(assignedMemberIds);
     }
     setStep("result");
@@ -475,7 +485,7 @@ function AssignContent() {
   }
 
   function reset() {
-    setStep("setup"); setAssigned({}); setConflicts([]); setConflictChoices({});
+    setStep("setup"); setAssigned({}); setBackups({}); setConflicts([]); setConflictChoices({});
     setPopup(null); setLoadedFormationSlots(null); setLoadedAssignmentId(null); setSaveSessionName("");
     setShowFormationChange(false); setAiSummary(null); setAiAssignError("");
   }
@@ -510,6 +520,23 @@ function AssignContent() {
     : loadedFormationSlots
     ? { name: selectedFormation, slots: loadedFormationSlots }
     : FORMATIONS["4-3-3"];
+
+  // 후보 정리본 — 포메이션에 없는 자리와 지금 선발인 사람을 걷어낸 값. 화면과 저장에는 항상 이걸 쓴다
+  const backupsView: BackupSlots<Member> = normalizeBackups<Member>(backups, assigned, formation.slots.map(s => s.id));
+
+  function handleSetBackup(slotId: string, idx: 0 | 1, memberId: string) {
+    const member = memberId ? members.find(m => m.id === memberId) ?? backupsView[slotId]?.[idx] ?? null : null;
+    setBackups(setBackup(backupsView, slotId, idx, member));
+  }
+
+  // 후보 투입 — 선발과 후보가 서로 자리를 바꾼다(원래 선발은 그 후보 칸으로)
+  function handleSubstitute(slotId: string, idx: 0 | 1) {
+    const r = substituteBackup(assigned, backupsView, slotId, idx);
+    if (!r) return;
+    setAssigned(r.assigned);
+    setBackups(r.backups);
+    setPopup(null);
+  }
 
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center bg-gray-950"><div className="w-8 h-8 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" /></div>;
@@ -859,7 +886,7 @@ function AssignContent() {
                   </div>
                 )}
 
-                <FieldView formation={formation} assigned={assigned} onSlotClick={handleSlotClick} teamColor={teamColor} mercenaryIds={mercenaryIds} />
+                <FieldView formation={formation} assigned={assigned} backups={backupsView} onSlotClick={handleSlotClick} teamColor={teamColor} mercenaryIds={mercenaryIds} />
               </div>
 
               <div className="w-full lg:w-60 lg:shrink-0 flex flex-col gap-3 lg:sticky lg:top-20">
@@ -867,6 +894,11 @@ function AssignContent() {
                   const regular = attendingMembers.filter(m => !m.is_mercenary);
                   const mercenary = attendingMembers.filter(m => m.is_mercenary);
                   const assignedIds = new Set(Object.values(assigned).filter(Boolean).map(m => m!.id));
+                  // 후보로 올라 있는 팀원은 "미배정" 대신 어느 자리 후보인지 보여준다
+                  const backupLabel = (memberId: string) => {
+                    const slotIds = backupSlotsOf(backupsView, memberId);
+                    return slotIds.length ? `후보 · ${slotIds.map(s => formation.slots.find(x => x.id === s)?.label ?? s).join(", ")}` : null;
+                  };
                   return (
                     <>
                       {regular.length > 0 && (
@@ -876,7 +908,7 @@ function AssignContent() {
                             {regular.map(m => (
                               <div key={m.id} className={`flex items-center justify-between px-2 py-1.5 rounded-lg ${assignedIds.has(m.id) ? "bg-emerald-500/10" : "bg-amber-500/5 border border-amber-500/10"}`}>
                                 <span className={`text-sm font-medium ${assignedIds.has(m.id) ? "text-white" : "text-amber-400"}`}>{m.jersey_number != null && <span className="opacity-60">{m.jersey_number} </span>}{m.name}</span>
-                                {assignedIds.has(m.id) ? <Check size={12} className="text-emerald-400" /> : <span className="text-xs text-amber-400">미배정</span>}
+                                {assignedIds.has(m.id) ? <Check size={12} className="text-emerald-400" /> : backupLabel(m.id) ? <span className="text-xs text-sky-400">{backupLabel(m.id)}</span> : <span className="text-xs text-amber-400">미배정</span>}
                               </div>
                             ))}
                           </div>
@@ -889,7 +921,7 @@ function AssignContent() {
                             {mercenary.map(m => (
                               <div key={m.id} className={`flex items-center justify-between px-2 py-1.5 rounded-lg ${assignedIds.has(m.id) ? "bg-emerald-500/10" : "bg-amber-500/5"}`}>
                                 <span className={`text-sm font-medium ${assignedIds.has(m.id) ? "text-amber-300" : "text-amber-400/60"}`}>{m.jersey_number != null && <span className="opacity-60">{m.jersey_number} </span>}{m.name}</span>
-                                {assignedIds.has(m.id) ? <Check size={12} className="text-emerald-400" /> : <span className="text-xs text-amber-400/50">미배정</span>}
+                                {assignedIds.has(m.id) ? <Check size={12} className="text-emerald-400" /> : backupLabel(m.id) ? <span className="text-xs text-sky-400">{backupLabel(m.id)}</span> : <span className="text-xs text-amber-400/50">미배정</span>}
                               </div>
                             ))}
                           </div>
@@ -1208,6 +1240,50 @@ function AssignContent() {
                 <button onClick={handleRemoveMember} className="text-sm text-red-400 hover:text-red-300 font-medium">제거</button>
               </div>
             )}
+            {/* 후보 — 선발이 늦거나 못 오면 투입으로 바로 교체. 후보는 쿼터 출전 횟수에 안 세고, 투입되면 선발이 된다 */}
+            {(() => {
+              const starterIds = new Set(Object.values(assigned).filter(Boolean).map(m => m!.id));
+              const pair = backupsView[popup.slotId];
+              return (
+                <div className="mt-3 mb-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                  <p className="text-xs font-bold text-gray-400 mb-0.5">후보</p>
+                  <p className="text-[11px] text-gray-600 mb-2.5">못 오면 투입으로 바로 교체돼요. 후보는 출전 횟수에 안 세요.</p>
+                  {([0, 1] as const).map(i => {
+                    const b = pair?.[i] ?? null;
+                    const otherId = pair?.[i === 0 ? 1 : 0]?.id;
+                    const pool = members.filter(m => (attendingIds.has(m.id) || m.id === b?.id) && !starterIds.has(m.id) && m.id !== otherId);
+                    if (b && !pool.some(m => m.id === b.id)) pool.push(b);
+                    const options: PickerOption[] = pool.map(m => ({
+                      value: m.id,
+                      label: `${m.jersey_number != null ? `${m.jersey_number} ` : ""}${m.name}`,
+                      sub: [m.position_1st, m.position_2nd].filter(Boolean).join(" · ") || undefined,
+                    }));
+                    return (
+                      <div key={i} className="flex items-center gap-2 mb-2 last:mb-0">
+                        <span className="text-xs font-bold text-gray-400 w-10 shrink-0">후보{i + 1}</span>
+                        <PickerSelect
+                          className="flex-1 min-w-0"
+                          value={b?.id ?? ""}
+                          onChange={v => handleSetBackup(popup.slotId, i, v)}
+                          options={options}
+                          title={`${popup.label} 후보${i + 1} 선택`}
+                          placeholder="후보 없음"
+                          clearLabel="후보 없음"
+                          ariaLabel={`${popup.label} 후보${i + 1}`}
+                        />
+                        {b && (
+                          <button type="button" onClick={() => handleSubstitute(popup.slotId, i)}
+                            aria-label={`${b.name} 투입`}
+                            className="shrink-0 min-h-[44px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-sm font-bold transition-colors">
+                            투입
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
             <p className="text-sm text-gray-500 mb-3">{popup.currentMember ? "다른 팀원으로 교체 (이미 배정된 팀원 선택 시 스왑):" : "배정할 팀원 선택:"}</p>
             <div className="flex flex-col gap-2 max-h-60 overflow-y-auto">
               {(() => {
@@ -1407,9 +1483,10 @@ function getPositionStyle(label: string, member: Member | null, isMercenary: boo
   };
 }
 
-function FieldView({ formation, assigned, preview = false, onSlotClick, mercenaryIds = new Set() }: {
+function FieldView({ formation, assigned, backups, preview = false, onSlotClick, mercenaryIds = new Set() }: {
   formation: Formation;
   assigned: Record<string, Member | null>;
+  backups?: BackupSlots<Member>; // 있으면 후보가 있는 자리에 +N 표시
   preview?: boolean;
   onSlotClick?: (slot: PositionSlot) => void;
   teamColor?: string;
@@ -1447,6 +1524,12 @@ function FieldView({ formation, assigned, preview = false, onSlotClick, mercenar
                   {member.jersey_number}
                 </span>
               )}
+              {(() => {
+                const n = (backups?.[slot.id] ?? []).filter(Boolean).length;
+                return n > 0 ? (
+                  <span title={`후보 ${n}명`} className="absolute -bottom-1 -right-1 z-10 min-w-[16px] h-4 px-1 rounded-full bg-sky-500 text-black text-[8px] font-black flex items-center justify-center leading-none">+{n}</span>
+                ) : null;
+              })()}
               <div
                 className={`w-11 h-11 rounded-full flex flex-col items-center justify-center font-bold shadow-lg transition-transform ${isClickable ? "hover:scale-110 active:scale-95" : ""}`}
                 style={slotStyle}
