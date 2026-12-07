@@ -1,6 +1,16 @@
 // 전술판의 데이터 모양과 그리기 도우미 — 전술판 페이지(/tactics/[id])와 팀 라운지의 전술 설명 화면이 함께 쓴다.
 // 서버/브라우저 어디서든 쓸 수 있게 순수 함수만 둔다(React·DB 의존 없음).
 
+// 전술판 화면: 전체 코트(full) 또는 한쪽 골대만 보이는 반코트(half).
+// 좌표는 둘 다 0~100이고, 세로 거리를 재생 속도·거리 계산에 반영할 때 쓰는 가로 대비 세로 비율이 다르다.
+export type BoardView = "full" | "half";
+export const PITCH_ASPECT: Record<BoardView, number> = { full: 1.4, half: 0.8 };
+
+/** 밖에서 온 값(DB, 요청)을 믿지 않고 화면 종류로 정리 — "half"만 반코트, 나머지는 전체 코트 */
+export function normalizeView(v: unknown): BoardView {
+  return v === "half" ? "half" : "full";
+}
+
 export type LineMode = "curve" | "straight";
 export type LineType = "move" | "pass";
 
