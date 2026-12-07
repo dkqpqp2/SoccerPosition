@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Plus, Undo2, Trash2, X, ChevronLeft, ChevronDown, Check, Trash, Save, Download, Wand2, Loader2, LayoutGrid, Play, Square, RotateCcw, Repeat } from "lucide-react";
+import { Plus, Undo2, Trash2, X, ChevronLeft, ChevronDown, Check, Trash, Save, Download, Wand2, Loader2, LayoutGrid, Play, Square, RotateCcw, Repeat, FlipHorizontal2 } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 import { useAiConsent } from "@/components/AiConsent";
 import ScrimmageSelect from "@/components/ScrimmageSelect";
 import PositionSelect from "@/components/PositionSelect";
 import { zonePosition, detectFormationName, isGoalkeeper } from "@/lib/tacticsZones";
 import { FORMATIONS, PositionSlot } from "@/lib/formations";
-import { type Arrow, type LineMode, type LineType, type Token, LINE_COLORS, LINE_LABELS, positionColor, arrowPath, arrowLabelPos } from "@/lib/tacticsBoard";
+import { type Arrow, type BoardView, type LineMode, type LineType, type Token, LINE_COLORS, LINE_LABELS, PITCH_ASPECT, normalizeView, positionColor, arrowPath, arrowLabelPos } from "@/lib/tacticsBoard";
+import { TEMPLATES, mirrorBoard } from "@/lib/tacticsTemplates";
 import { buildPlaybackSteps, playbackTotalMs, positionsAt } from "@/lib/tacticsPlayback";
 
 interface AssignmentSummary {
@@ -100,6 +101,7 @@ export default function TacticsBoardPage() {
   const [dirty, setDirty] = useState(false);
 
   const [formationName, setFormationName] = useState("4-3-3");
+  const [view, setView] = useState<BoardView>("full");
   const [oppFormationPick, setOppFormationPick] = useState("");
   const [customFormations, setCustomFormations] = useState<CustomFormation[]>([]);
   const [tokens, setTokens] = useState<Token[]>([]);
@@ -135,6 +137,12 @@ export default function TacticsBoardPage() {
 
   const pitchRef = useRef<HTMLDivElement>(null);
 
+  // 반코트·템플릿 보드: 한쪽 골대만 보이거나 미리 짜 둔 전술이라 포메이션 자동 이름·구역별 포지션 변경·불러오기 같은 "전체 코트 11명" 전제 기능을 쓰지 않는다
+  const isHalf = view === "half";
+  const aspect = PITCH_ASPECT[view];
+  const templateInfo = TEMPLATES.find(t => t.title === formationName && t.view === view) ?? null;
+  const fixedLayout = isHalf || !!templateInfo;
+
   useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
   // 재생이 끝난 뒤 보드를 편집하면 재생용 임시 위치를 걷어내서 실제 위치가 바로 보이게 함
@@ -151,6 +159,7 @@ export default function TacticsBoardPage() {
         setPublished(data.published);
         setEditable(data.editable);
         setFormationName(data.formation_name);
+        setView(normalizeView(data.view));
         setTokens(data.tokens ?? []);
         setArrows(data.arrows ?? []);
         setLoading(false);
@@ -200,7 +209,7 @@ export default function TacticsBoardPage() {
     if (draggingId) {
       const origin = dragOriginRef.current;
       const dragged = tokens.find(t => t.id === draggingId);
-      const moved = origin && dragged ? Math.hypot(dragged.x - origin.x, (dragged.y - origin.y) * 1.4) : 0;
+      const moved = origin && dragged ? Math.hypot(dragged.x - origin.x, (dragged.y - origin.y) * aspect) : 0;
       if (dragged && moved < 1.5 && dragged.team === "us") {
         setSelectedTokenId(dragged.id);
       } else if (dragged && moved >= 1.5) {
@@ -248,7 +257,7 @@ export default function TacticsBoardPage() {
 
   function startPlayback() {
     if (playing) return;
-    const steps = buildPlaybackSteps(tokens, arrows);
+    const steps = buildPlaybackSteps(tokens, arrows, aspect);
     if (steps.length === 0) return;
     const total = playbackTotalMs(steps);
 
@@ -279,7 +288,7 @@ export default function TacticsBoardPage() {
   // 놓은 구역에 맞춰 포지션 이름을 자동으로 바꿈 — 우리팀 11명일 때만, GK/직접 고른 포지션은 건드리지 않음
   function applyZoneLabel(tokenId: string) {
     setTokens(prev => {
-      if (prev.filter(t => t.team === "us").length !== 11) return prev;
+      if (fixedLayout || prev.filter(t => t.team === "us").length !== 11) return prev;
       return prev.map(t => {
         if (t.id !== tokenId || t.team !== "us" || t.posManual || isGoalkeeper(t)) return t;
         const next = zonePosition(t.x, t.y);
@@ -321,7 +330,7 @@ export default function TacticsBoardPage() {
   }
 
   const hasBall = tokens.some(t => t.team === "ball");
-  const detectedFormation = detectFormationName(tokens);
+  const detectedFormation = fixedLayout ? null : detectFormationName(tokens);
   const selectedToken = tokens.find(t => t.id === selectedTokenId && t.team === "us") ?? null;
 
   function addBall() {
@@ -458,12 +467,22 @@ export default function TacticsBoardPage() {
     setDirty(true);
   }
 
+  // 좌우 반전 — 코너킥 방향(오른쪽/왼쪽 코너)을 바꾸는 용도
+  function mirrorSide() {
+    if (playing) return;
+    resetPlayback();
+    const m = mirrorBoard({ tokens, arrows });
+    setTokens(m.tokens);
+    setArrows(m.arrows);
+    setDirty(true);
+  }
+
   async function save() {
     setSaving(true);
     const res = await fetch(`/api/tactics/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, formation_name: detectedFormation ?? formationName, tokens, arrows }),
+      body: JSON.stringify({ title, formation_name: detectedFormation ?? formationName, view, tokens, arrows }),
     });
     setSaving(false);
     if (res.ok) setDirty(false);
@@ -539,7 +558,11 @@ export default function TacticsBoardPage() {
           />
         )}
 
-        {editable && (
+        {templateInfo?.styleNote && (
+          <p className="text-[11px] text-gray-500 bg-gray-900/60 border border-white/10 rounded-lg px-3 py-2">ⓘ {templateInfo.styleNote}</p>
+        )}
+
+        {editable && !fixedLayout && (
           <div>
             <p className="text-xs text-gray-500 mb-1.5">포메이션</p>
             <ScrimmageSelect
@@ -558,7 +581,7 @@ export default function TacticsBoardPage() {
           </div>
         )}
 
-        {editable && (
+        {editable && !fixedLayout && (
           <div className="flex gap-2">
             <button
               onClick={openImport}
@@ -627,7 +650,7 @@ export default function TacticsBoardPage() {
               >
                 <Plus size={14} /> 상대 추가
               </button>
-              <div className="w-40">
+              {!fixedLayout && <div className="w-40">
                 <ScrimmageSelect
                   value={oppFormationPick}
                   onChange={setOpponentFormation}
@@ -635,7 +658,7 @@ export default function TacticsBoardPage() {
                   options={getMatchingFormationNames(usCount, customFormations)
                     .map(name => ({ value: name, label: customFormations.find(f => f.id === name)?.name ?? name }))}
                 />
-              </div>
+              </div>}
               <button
                 onClick={addBall}
                 disabled={hasBall}
@@ -643,6 +666,15 @@ export default function TacticsBoardPage() {
               >
                 <BallIcon size={14} /> 공 추가
               </button>
+              {isHalf && (
+                <button
+                  onClick={mirrorSide}
+                  disabled={playing}
+                  className="flex items-center gap-1.5 text-xs font-bold bg-gray-900 border border-white/10 hover:border-white/20 disabled:opacity-40 text-gray-200 px-3 py-2 rounded-xl transition-colors"
+                >
+                  <FlipHorizontal2 size={14} /> 좌우 반전
+                </button>
+              )}
               <button
                 onClick={undoLastArrow}
                 disabled={arrows.length === 0}
@@ -659,7 +691,7 @@ export default function TacticsBoardPage() {
               </button>
             </div>
 
-            <div className="space-y-2 bg-gray-900/60 border border-white/10 rounded-xl p-3">
+            {!isHalf && <div className="space-y-2 bg-gray-900/60 border border-white/10 rounded-xl p-3">
               {aiConsentModal}
               <p className="text-xs text-gray-400 font-bold flex items-center gap-1.5"><Wand2 size={13} /> AI에게 전술 물어보기</p>
               <div className="flex gap-2">
@@ -698,7 +730,7 @@ export default function TacticsBoardPage() {
                   )}
                 </div>
               )}
-            </div>
+            </div>}
           </>
         )}
 
@@ -766,13 +798,27 @@ export default function TacticsBoardPage() {
           onPointerUp={handlePitchPointerUp}
           onPointerLeave={handlePitchPointerUp}
           className={`relative w-full rounded-lg overflow-hidden select-none ${editable ? "touch-none" : ""}`}
-          style={{ paddingBottom: "140%", background: "linear-gradient(180deg, #166534 0%, #14532d 40%, #15803d 60%, #166534 100%)" }}
+          style={{ paddingBottom: isHalf ? "80%" : "140%", background: "linear-gradient(180deg, #166534 0%, #14532d 40%, #15803d 60%, #166534 100%)" }}
         >
-          <div className="absolute inset-0 pointer-events-none">
-            <div className="absolute border border-white/20 inset-[2%] rounded-sm" />
-            <div className="absolute w-full border-t border-white/20" style={{ top: "50%" }} />
-            <div className="absolute border border-white/20 rounded-full" style={{ width: "22%", height: "13%", top: "43.5%", left: "39%" }} />
-          </div>
+          {isHalf ? (
+            // 반코트: 위쪽이 골라인(y=4). 가로 1%≈0.68m, 세로 1%≈0.54m 기준으로 골 에어리어·페널티 박스·페널티 아크를 그림
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={1}>
+              <path d="M2 100 V4 H98 V100" vectorEffect="non-scaling-stroke" />
+              <rect x="44.6" y="0.4" width="10.8" height="3.6" stroke="rgba(255,255,255,0.5)" vectorEffect="non-scaling-stroke" />
+              <rect x="36.5" y="4" width="27" height="10.1" vectorEffect="non-scaling-stroke" />
+              <rect x="20.35" y="4" width="59.3" height="30.3" vectorEffect="non-scaling-stroke" />
+              <path d="M39.2 34.3 A13.5 16.8 0 0 0 60.8 34.3" vectorEffect="non-scaling-stroke" />
+              <ellipse cx="50" cy="24.2" rx="0.6" ry="0.5" fill="rgba(255,255,255,0.4)" stroke="none" />
+              <circle cx="2" cy="4" r="1" fill="rgba(250,204,21,0.6)" stroke="none" />
+              <circle cx="98" cy="4" r="1" fill="rgba(250,204,21,0.6)" stroke="none" />
+            </svg>
+          ) : (
+            <div className="absolute inset-0 pointer-events-none">
+              <div className="absolute border border-white/20 inset-[2%] rounded-sm" />
+              <div className="absolute w-full border-t border-white/20" style={{ top: "50%" }} />
+              <div className="absolute border border-white/20 rounded-full" style={{ width: "22%", height: "13%", top: "43.5%", left: "39%" }} />
+            </div>
+          )}
 
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
             <defs>
@@ -846,7 +892,7 @@ export default function TacticsBoardPage() {
               key={t.id}
               onPointerDown={e => { if (editable && !playing && tool === "move") { e.stopPropagation(); dragOriginRef.current = { id: t.id, x: t.x, y: t.y }; setDraggingId(t.id); } }}
               className={`absolute transform -translate-x-1/2 -translate-y-1/2 flex items-center justify-center rounded-full shadow-lg font-black leading-none text-center ${
-                t.team === "ball" ? "w-6 h-6" : "w-8 h-8 border-2 text-[10px] px-0.5"
+                t.team === "ball" ? (isHalf ? "w-5 h-5" : "w-6 h-6") : isHalf ? "w-7 h-7 border-2 text-[9px] px-0" : "w-8 h-8 border-2 text-[10px] px-0.5"
               } ${t.team === "opp" ? "bg-white border-gray-300 text-gray-900" : ""
               } ${editable && !playing && tool === "move" ? "cursor-grab active:cursor-grabbing" : ""} ${selectedTokenId === t.id ? "ring-2 ring-yellow-300" : ""}`}
               style={{
@@ -856,7 +902,7 @@ export default function TacticsBoardPage() {
                 ...(pc ? { background: pc.bg, borderColor: pc.border, color: pc.color } : {}),
               }}
             >
-              {t.team === "ball" ? <BallIcon size={24} /> : t.label}
+              {t.team === "ball" ? <BallIcon size={isHalf ? 20 : 24} /> : t.label}
               {editable && !playing && (t.team === "opp" || t.team === "ball") && (
                 <button
                   onPointerDown={e => e.stopPropagation()}
