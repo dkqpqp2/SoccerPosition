@@ -69,8 +69,10 @@ export async function POST(_req: NextRequest, { params }: Params) {
   try {
     const anthropic = new Anthropic({ apiKey });
     const completion = await anthropic.messages.create({
-      model: "claude-sonnet-4-5",
-      max_tokens: 900,
+      model: "claude-sonnet-5-5",
+      // 생각 토큰도 max_tokens에 포함되므로 여유 있게.
+      max_tokens: 4000,
+      output_config: { effort: "low" },
       messages: [{ role: "user", content: buildCoachingPrompt(input) }],
     });
     const textBlock = completion.content.find((b): b is Anthropic.TextBlock => b.type === "text");

@@ -273,7 +273,7 @@ export default function DuesPhotoCheckModal({
           <button onClick={onClose} aria-label="닫기" className="text-gray-500 hover:text-white p-1"><X size={18} /></button>
         </div>
 
-        <div className="px-4 pb-4 overflow-y-auto space-y-3">
+        <div className="px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto space-y-3">
           <p className="text-xs text-gray-500 leading-relaxed">
             {monthNum}월 회비 기준이에요. 통장 입금 내역 화면을 캡처해서 올리면, 입금자 이름과 금액을 팀원·설정한 회비와 비교해 줘요. 사진은 저장하지 않아요.
           </p>

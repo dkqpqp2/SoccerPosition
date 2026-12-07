@@ -20,6 +20,13 @@ const DATA_URL_RE = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]
 
 type MediaType = "image/jpeg" | "image/png" | "image/webp" | "image/gif";
 
+/** 사용자에게 그대로 보여 줄 안내 문구를 가진 실패 */
+class PhotoCheckError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
 function kstDateString(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
 }
@@ -95,8 +102,10 @@ export async function POST(req: NextRequest) {
   try {
     const anthropic = new Anthropic({ apiKey });
     const completion = await anthropic.messages.create({
-      model: "claude-sonnet-4-5",
-      max_tokens: 4000,
+      model: "claude-sonnet-5-5",
+      // 글자 읽기만 하는 작업이라 생각 시간을 최소로 (Sonnet 5.5는 생각이 기본 켜져 있음). 생각 토큰도 max_tokens에 포함되니 여유 있게.
+      max_tokens: 8000,
+      output_config: { effort: "low" },
       messages: [
         {
           role: "user",
@@ -111,11 +120,14 @@ export async function POST(req: NextRequest) {
       ],
     });
 
+    if (completion.stop_reason === "refusal") throw new PhotoCheckError("AI가 이 사진은 읽을 수 없다고 답했어요. 은행 거래내역 화면 캡처인지 확인해 주세요.", 422);
+    if (completion.stop_reason === "max_tokens") throw new PhotoCheckError("내역이 너무 많아 한 번에 다 읽지 못했어요. 사진 장수를 줄여서 나눠 올려 주세요.", 422);
+
     const textBlock = completion.content.find((b): b is Anthropic.TextBlock => b.type === "text");
     const text = (textBlock?.text ?? "").trim();
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");
-    if (start < 0 || end <= start) throw new Error("no json in response");
+    if (start < 0 || end <= start) throw new PhotoCheckError("사진에서 거래 내역을 찾지 못했어요. 은행 앱의 거래내역 화면을 캡처해서 올려 주세요.", 422);
     const parsed = JSON.parse(text.slice(start, end + 1));
 
     const kinds = new Set(["in", "out", "unknown"]);
@@ -142,6 +154,22 @@ export async function POST(req: NextRequest) {
     await supabaseAdmin.rpc("decrement_ai_usage", { p_team_id: teamId, p_date: today }).then(() => {}, () => {});
     const msg = e instanceof Error ? e.message : String(e);
     console.error("Claude dues photo-check error:", msg);
-    return NextResponse.json({ error: "사진을 읽지 못했어요. 더 선명한 사진으로 다시 시도해주세요." }, { status: 500 });
+
+    // 원인별로 다른 안내 — 모델 종료·키 문제처럼 사진과 무관한 실패를 "사진이 흐릿하다"고 말하지 않는다
+    if (e instanceof PhotoCheckError) return NextResponse.json({ error: e.message }, { status: e.status });
+    if (e instanceof Anthropic.RateLimitError) {
+      return NextResponse.json({ error: "AI가 지금 많이 바빠요. 잠시 후 다시 시도해주세요." }, { status: 503 });
+    }
+    if (e instanceof Anthropic.APIError) {
+      const overloaded = e.status === 529 || (e.status !== undefined && e.status >= 500);
+      return NextResponse.json(
+        { error: overloaded ? "AI 서비스에 일시적인 문제가 있어요. 잠시 후 다시 시도해주세요." : "AI 서비스 설정에 문제가 있어요. 운영자에게 문의해주세요." },
+        { status: 502 }
+      );
+    }
+    if (e instanceof SyntaxError) {
+      return NextResponse.json({ error: "AI 응답을 해석하지 못했어요. 다시 시도해주세요." }, { status: 502 });
+    }
+    return NextResponse.json({ error: "사진을 읽지 못했어요. 잠시 후 다시 시도해주세요." }, { status: 500 });
   }
 }
