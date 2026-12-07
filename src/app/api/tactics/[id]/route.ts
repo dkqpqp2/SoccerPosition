@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole, canManage } from "@/lib/team";
+import { clampTexts, isViewValue } from "@/lib/tacticsBoard";
 
 // GET - 전술판 하나 조회 (관리자급은 전부, 일반 팀원은 공개된 것만)
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -39,11 +40,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (!board) return NextResponse.json({ error: "전술판을 찾을 수 없어요" }, { status: 404 });
 
   const body = await req.json();
+  if (body.view !== undefined && !isViewValue(body.view)) return NextResponse.json({ error: "view 값이 올바르지 않아요" }, { status: 400 });
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (typeof body.title === "string") update.title = body.title.trim();
   if (typeof body.formation_name === "string") update.formation_name = body.formation_name;
-  if (Array.isArray(body.tokens)) update.tokens = body.tokens;
-  if (Array.isArray(body.arrows)) update.arrows = body.arrows;
+  if (body.view !== undefined) update.view = body.view;
+  if (Array.isArray(body.tokens)) update.tokens = clampTexts(body.tokens, []).tokens;
+  if (Array.isArray(body.arrows)) update.arrows = clampTexts([], body.arrows).arrows;
   if (typeof body.published === "boolean") update.published = body.published;
 
   const { data, error } = await supabaseAdmin
