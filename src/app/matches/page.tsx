@@ -427,9 +427,9 @@ export default function MatchesPage() {
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">상대팀 이름 (선택)</label>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-emerald-400 whitespace-nowrap">{teamName}</span>
-                  <span className="text-gray-600 text-sm">vs</span>
-                  <input type="text" value={opponent} onChange={e => setOpponent(e.target.value)} placeholder="상대팀 이름" className={`flex-1 bg-gray-800 border border-white/10 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-gray-600`} />
+                  <span className="text-sm font-bold text-emerald-400 truncate max-w-[40%] shrink-0">{teamName}</span>
+                  <span className="text-gray-600 text-sm shrink-0">vs</span>
+                  <input type="text" value={opponent} onChange={e => setOpponent(e.target.value)} placeholder="상대팀 이름" className={`flex-1 min-w-0 bg-gray-800 border border-white/10 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-gray-600`} />
                 </div>
                 {recentOpponents.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -549,9 +549,9 @@ export default function MatchesPage() {
                     <div>
                       <label className="text-xs text-gray-500 mb-1 block">상대팀 이름</label>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-emerald-400 whitespace-nowrap">{teamName}</span>
-                        <span className="text-gray-600 text-sm">vs</span>
-                        <input type="text" value={editOpponent} onChange={e => setEditOpponent(e.target.value)} placeholder="상대팀 이름" className={`flex-1 bg-gray-800 border border-white/10 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-gray-600`} />
+                        <span className="text-sm font-bold text-emerald-400 truncate max-w-[40%] shrink-0">{teamName}</span>
+                        <span className="text-gray-600 text-sm shrink-0">vs</span>
+                        <input type="text" value={editOpponent} onChange={e => setEditOpponent(e.target.value)} placeholder="상대팀 이름" className={`flex-1 min-w-0 bg-gray-800 border border-white/10 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-gray-600`} />
                       </div>
                     </div>
                     <div className="flex gap-2">
