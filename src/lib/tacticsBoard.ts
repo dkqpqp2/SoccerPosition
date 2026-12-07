@@ -25,6 +25,7 @@ export interface Arrow {
   y2: number;
   mode: LineMode;
   type: LineType;
+  caption?: string; // 재생 중 이 단계에 보여 줄 설명(최대 MAX_CAPTION자)
 }
 
 export interface Token {
@@ -35,6 +36,7 @@ export interface Token {
   label?: string;
   pos?: string; // 포지션 코드(GK/CB/CM/ST 등) — label이 선수 이름으로 바뀌어도 색상 구분용으로 유지
   posManual?: boolean; // 사용자가 직접 고른 포지션이면 true — 드래그해도 구역에 따라 자동으로 안 바뀜
+  note?: string; // 이 선수에게 바라는 움직임 메모(최대 MAX_NOTE자)
 }
 
 // assign 페이지와 동일한 포지션별 색상 규칙 (GK 주황 / 수비 파랑 / 공격 빨강 / 미드필드 초록)
@@ -75,6 +77,8 @@ export function arrowLabelPos(a: { x1: number; y1: number; x2: number; y2: numbe
 export const MAX_TOKENS = 40;
 export const MAX_ARROWS = 40;
 const MAX_TITLE = 24;
+export const MAX_NOTE = 60;
+export const MAX_CAPTION = 40;
 
 /** 방 전체에 보여 주는 전술판 (선수 말·화살표). DB에 저장하지 않는다. */
 export type BoardSnapshot = { title: string; tokens: Token[]; arrows: Arrow[] };
@@ -111,6 +115,7 @@ export function sanitizeBoard(raw: unknown): BoardSnapshot | null {
         team,
         ...(typeof o.label === "string" ? { label: o.label.slice(0, 6) } : {}),
         ...(typeof o.pos === "string" ? { pos: o.pos.slice(0, 6) } : {}),
+        ...(typeof o.note === "string" ? { note: o.note.slice(0, MAX_NOTE) } : {}),
       });
     }
   }
@@ -130,11 +135,35 @@ export function sanitizeBoard(raw: unknown): BoardSnapshot | null {
       const id = o.id.slice(0, 24);
       if (arrowIds.has(id)) continue;
       arrowIds.add(id);
-      arrows.push({ id, x1, y1, x2, y2, type, mode: o.mode === "straight" ? "straight" : "curve" });
+      arrows.push({
+        id, x1, y1, x2, y2, type, mode: o.mode === "straight" ? "straight" : "curve",
+        ...(typeof o.caption === "string" ? { caption: o.caption.slice(0, MAX_CAPTION) } : {}),
+      });
     }
   }
 
   return { title: typeof r.title === "string" ? r.title.slice(0, MAX_TITLE) : "", tokens, arrows };
+}
+
+/** 화면 종류 값이 full/half 중 하나인지 (저장 요청 검증용) */
+export function isViewValue(v: unknown): v is BoardView {
+  return v === "full" || v === "half";
+}
+
+/**
+ * 전술판 저장 요청의 말·화살표에서 역할 메모(note)·단계 설명(caption)만 길이를 제한한다.
+ * 문자열이 아니면 그 필드를 지우고, 다른 필드와 객체가 아닌 항목은 그대로 둔다(입력 객체는 바꾸지 않음).
+ */
+export function clampTexts(tokens: unknown[], arrows: unknown[]): { tokens: unknown[]; arrows: unknown[] } {
+  const clampField = (item: unknown, field: "note" | "caption", max: number): unknown => {
+    if (!item || typeof item !== "object" || Array.isArray(item) || !(field in item)) return item;
+    const { [field]: value, ...rest } = item as Record<string, unknown>;
+    return typeof value === "string" ? { ...rest, [field]: value.slice(0, max) } : rest;
+  };
+  return {
+    tokens: tokens.map(t => clampField(t, "note", MAX_NOTE)),
+    arrows: arrows.map(a => clampField(a, "caption", MAX_CAPTION)),
+  };
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
