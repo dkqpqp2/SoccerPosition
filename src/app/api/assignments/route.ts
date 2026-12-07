@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getUserAndTeam, getUserRole, canManage, sanitizeResult } from "@/lib/team";
+import { getUserAndTeam, getUserRole, canManage, sanitizeResult, sanitizeBackups } from "@/lib/team";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "포지션 배정 권한이 없어요. 팀장 또는 부팀장만 가능해요." }, { status: 403 });
   }
 
-  const { session_name, formation_name, formation_id, formation_slots, result, match_id, attending_members } = await req.json();
+  const { session_name, formation_name, formation_id, formation_slots, result, backups, match_id, attending_members } = await req.json();
 
   // 같은 경기(또는 같은 팀)에서 중복 이름 방지
   const dupQuery = supabaseAdmin
@@ -71,10 +71,11 @@ export async function POST(req: NextRequest) {
 
   // result에 담긴 member id가 실제 이 팀 소속인지 검증 — 아니면 미배정(null) 처리
   const safeResult = await sanitizeResult(result, teamId);
+  const safeBackups = await sanitizeBackups(backups, teamId);
 
   const { data, error } = await supabaseAdmin
     .from("position_assignments")
-    .insert({ user_id: userId, team_id: teamId, session_name: session_name.trim(), formation_name, formation_id, formation_slots, result: safeResult, match_id, attending_members: attending_members ?? null })
+    .insert({ user_id: userId, team_id: teamId, session_name: session_name.trim(), formation_name, formation_id, formation_slots, result: safeResult, backups: safeBackups, match_id, attending_members: attending_members ?? null })
     .select()
     .single();
 

@@ -87,6 +87,57 @@ export function canManageUniforms(role: TeamRole | null): boolean {
   return role === "owner" || role === "manager" || role === "president";
 }
 
+const BACKUP_MEMBER_FIELDS = ["id", "user_id", "name", "position_1st", "position_2nd", "jersey_number", "is_mercenary", "is_cafe_mercenary", "referrer"] as const;
+const MAX_BACKUP_SLOTS = 60;
+
+/**
+ * 포지션 배정 후보(슬롯id -> [후보1, 후보2])를 정리한다. 모양이 틀린 값은 버리고, 후보 member_id가
+ * 실제 이 팀 소속인지 검증해서 아니면 빈 칸(null)으로 치환 — 다른 팀 id가 섞여 들어가는 것 방지.
+ * 클라이언트가 보낸 객체 전체를 저장하지 않고 화면에 쓰는 필드만 남긴다.
+ */
+export async function sanitizeBackups(
+  raw: unknown,
+  teamId: string
+): Promise<Record<string, [Record<string, unknown> | null, Record<string, unknown> | null]>> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+
+  const picked: Record<string, [Record<string, unknown> | null, Record<string, unknown> | null]> = {};
+  const candidateIds = new Set<string>();
+  for (const [slotId, list] of Object.entries(raw as Record<string, unknown>).slice(0, MAX_BACKUP_SLOTS)) {
+    if (!Array.isArray(list)) continue;
+    const pair: [Record<string, unknown> | null, Record<string, unknown> | null] = [null, null];
+    for (let i = 0; i < 2; i++) {
+      const m = list[i];
+      if (!m || typeof m !== "object" || typeof (m as { id?: unknown }).id !== "string") continue;
+      const slim: Record<string, unknown> = {};
+      for (const f of BACKUP_MEMBER_FIELDS) {
+        if ((m as Record<string, unknown>)[f] !== undefined) slim[f] = (m as Record<string, unknown>)[f];
+      }
+      pair[i] = slim;
+      candidateIds.add(slim.id as string);
+    }
+    if (pair[0] || pair[1]) picked[slotId] = pair;
+  }
+  if (candidateIds.size === 0) return {};
+
+  const { data: validMembers } = await supabaseAdmin
+    .from("team_members")
+    .select("id")
+    .eq("team_id", teamId)
+    .in("id", [...candidateIds]);
+  const validIds = new Set((validMembers ?? []).map(m => m.id));
+
+  const out: Record<string, [Record<string, unknown> | null, Record<string, unknown> | null]> = {};
+  for (const [slotId, pair] of Object.entries(picked)) {
+    const checked: [Record<string, unknown> | null, Record<string, unknown> | null] = [
+      pair[0] && validIds.has(pair[0].id as string) ? pair[0] : null,
+      pair[1] && validIds.has(pair[1].id as string) ? pair[1] : null,
+    ];
+    if (checked[0] || checked[1]) out[slotId] = checked;
+  }
+  return out;
+}
+
 /**
  * 포지션 배정 result(슬롯id -> {id: member_id, ...} | null)에 담긴 member_id가
  * 실제 이 팀 소속인지 검증 — 아니면 미배정(null)으로 치환해서 다른 팀 id가 섞여 들어가는 것 방지
