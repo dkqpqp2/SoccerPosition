@@ -15,6 +15,8 @@ export type LineMode = "curve" | "straight";
 export type LineType = "move" | "pass";
 
 export const LINE_COLORS: Record<LineType, string> = { move: "#f87171", pass: "#60a5fa" };
+// 상대 선수가 따라가는 움직임 화살표는 우리 쪽과 헷갈리지 않게 회색 점선으로 그린다
+export const OPP_LINE_COLOR = "#cbd5e1";
 export const LINE_LABELS: Record<LineType, string> = { move: "움직임", pass: "패스" };
 
 export interface Arrow {

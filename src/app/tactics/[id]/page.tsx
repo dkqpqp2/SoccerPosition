@@ -9,9 +9,9 @@ import ScrimmageSelect from "@/components/ScrimmageSelect";
 import PositionSelect from "@/components/PositionSelect";
 import { zonePosition, detectFormationName, isGoalkeeper } from "@/lib/tacticsZones";
 import { FORMATIONS, PositionSlot } from "@/lib/formations";
-import { type Arrow, type BoardView, type LineMode, type LineType, type Token, LINE_COLORS, LINE_LABELS, PITCH_ASPECT, normalizeView, positionColor, arrowPath, arrowLabelPos } from "@/lib/tacticsBoard";
+import { type Arrow, type BoardView, type LineMode, type LineType, type Token, LINE_COLORS, LINE_LABELS, OPP_LINE_COLOR, PITCH_ASPECT, normalizeView, positionColor, arrowPath, arrowLabelPos } from "@/lib/tacticsBoard";
 import { TEMPLATES, mirrorBoard } from "@/lib/tacticsTemplates";
-import { buildPlaybackSteps, playbackTotalMs, positionsAt } from "@/lib/tacticsPlayback";
+import { buildPlaybackSteps, opponentMoveArrowIds, playbackTotalMs, positionsAt } from "@/lib/tacticsPlayback";
 
 interface AssignmentSummary {
   id: string;
@@ -140,6 +140,7 @@ export default function TacticsBoardPage() {
   // 반코트·템플릿 보드: 한쪽 골대만 보이거나 미리 짜 둔 전술이라 포메이션 자동 이름·구역별 포지션 변경·불러오기 같은 "전체 코트 11명" 전제 기능을 쓰지 않는다
   const isHalf = view === "half";
   const aspect = PITCH_ASPECT[view];
+  const oppArrowIds = opponentMoveArrowIds(tokens, arrows, aspect);
   const templateInfo = TEMPLATES.find(t => t.title === formationName && t.view === view) ?? null;
   const fixedLayout = isHalf || !!templateInfo;
 
@@ -827,18 +828,25 @@ export default function TacticsBoardPage() {
                   <polygon points="0 0, 3 1.5, 0 3" fill={LINE_COLORS[t]} />
                 </marker>
               ))}
+              <marker id="arrowhead-opp" markerWidth="3" markerHeight="3" refX="2.4" refY="1.5" orient="auto">
+                <polygon points="0 0, 3 1.5, 0 3" fill={OPP_LINE_COLOR} />
+              </marker>
             </defs>
-            {arrows.map(a => (
-              <path
-                key={a.id}
-                d={arrowPath(a)}
-                stroke={LINE_COLORS[a.type]}
-                strokeWidth={1.4}
-                fill="none"
-                vectorEffect="non-scaling-stroke"
-                markerEnd={`url(#arrowhead-${a.type})`}
-              />
-            ))}
+            {arrows.map(a => {
+              const isOpp = oppArrowIds.has(a.id);
+              return (
+                <path
+                  key={a.id}
+                  d={arrowPath(a)}
+                  stroke={isOpp ? OPP_LINE_COLOR : LINE_COLORS[a.type]}
+                  strokeWidth={1.4}
+                  strokeDasharray={isOpp ? "3 2" : undefined}
+                  fill="none"
+                  vectorEffect="non-scaling-stroke"
+                  markerEnd={`url(#arrowhead-${isOpp ? "opp" : a.type})`}
+                />
+              );
+            })}
             {draft && (
               <path
                 d={arrowPath({ ...draft, mode: lineMode })}
@@ -867,7 +875,7 @@ export default function TacticsBoardPage() {
                   <div
                     onPointerDown={e => { if (editable && !playing) { e.stopPropagation(); startArrowDrag(a.id, e); } }}
                     className={`flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-black text-white shadow ${editable ? "cursor-grab active:cursor-grabbing" : "pointer-events-none"}`}
-                    style={{ background: LINE_COLORS[a.type] }}
+                    style={{ background: oppArrowIds.has(a.id) ? "#64748b" : LINE_COLORS[a.type] }}
                   >
                     {seqByType[a.type]}
                   </div>
