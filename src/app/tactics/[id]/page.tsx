@@ -9,7 +9,7 @@ import ScrimmageSelect from "@/components/ScrimmageSelect";
 import PositionSelect from "@/components/PositionSelect";
 import { zonePosition, detectFormationName, isGoalkeeper } from "@/lib/tacticsZones";
 import { FORMATIONS, PositionSlot } from "@/lib/formations";
-import { type Arrow, type BoardView, type LineMode, type LineType, type Token, LINE_COLORS, LINE_LABELS, OPP_LINE_COLOR, PITCH_ASPECT, normalizeView, positionColor, arrowPath, arrowLabelPos } from "@/lib/tacticsBoard";
+import { type Arrow, type BoardView, type LineMode, type LineType, type PressLevel, type Token, LINE_COLORS, LINE_LABELS, MAX_DESCRIPTION, OPP_LINE_COLOR, PITCH_ASPECT, PRESS_LABELS, PRESS_LEVELS, normalizePress, normalizeView, positionColor, arrowPath, arrowLabelPos } from "@/lib/tacticsBoard";
 import { TEMPLATES, mirrorBoard } from "@/lib/tacticsTemplates";
 import { buildPlaybackSteps, opponentMoveArrowIds, playbackTotalMs, positionsAt } from "@/lib/tacticsPlayback";
 
@@ -102,6 +102,11 @@ export default function TacticsBoardPage() {
 
   const [formationName, setFormationName] = useState("4-3-3");
   const [view, setView] = useState<BoardView>("full");
+  const [pressLevel, setPressLevel] = useState<PressLevel>("none");
+  const [description, setDescription] = useState("");
+  const [polishing, setPolishing] = useState(false);
+  const [polishError, setPolishError] = useState("");
+  const [polished, setPolished] = useState<string | null>(null);
   const [oppFormationPick, setOppFormationPick] = useState("");
   const [customFormations, setCustomFormations] = useState<CustomFormation[]>([]);
   const [tokens, setTokens] = useState<Token[]>([]);
@@ -161,6 +166,8 @@ export default function TacticsBoardPage() {
         setEditable(data.editable);
         setFormationName(data.formation_name);
         setView(normalizeView(data.view));
+        setPressLevel(normalizePress(data.press_level));
+        setDescription(typeof data.description === "string" ? data.description : "");
         setTokens(data.tokens ?? []);
         setArrows(data.arrows ?? []);
         setLoading(false);
@@ -258,7 +265,7 @@ export default function TacticsBoardPage() {
 
   function startPlayback() {
     if (playing) return;
-    const steps = buildPlaybackSteps(tokens, arrows, aspect);
+    const steps = buildPlaybackSteps(tokens, arrows, aspect, isHalf ? "none" : pressLevel);
     if (steps.length === 0) return;
     const total = playbackTotalMs(steps);
 
@@ -403,6 +410,39 @@ export default function TacticsBoardPage() {
     setDirty(true);
   }
 
+  // 전술 설명을 AI로 다듬는다 — 바로 덮어쓰지 않고 미리보기로 보여 준 뒤 감독이 적용을 눌러야 바뀐다
+  async function polishDescription() {
+    if (description.trim().length < 5 || polishing) return;
+    if (!(await ensureAiConsent())) return;
+    setPolishing(true);
+    setPolishError("");
+    setPolished(null);
+    try {
+      const res = await fetch(`/api/tactics/${id}/ai-polish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: description, tokens, arrows }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPolishError(data.error ?? "AI 다듬기에 실패했어요.");
+        return;
+      }
+      setPolished(typeof data.text === "string" ? data.text : null);
+    } catch {
+      setPolishError("AI 다듬기에 실패했어요. 다시 시도해주세요.");
+    } finally {
+      setPolishing(false);
+    }
+  }
+
+  function applyPolished() {
+    if (polished === null) return;
+    setDescription(polished);
+    setPolished(null);
+    setDirty(true);
+  }
+
   async function openImport() {
     setShowImport(true);
     if (importList) return;
@@ -483,7 +523,7 @@ export default function TacticsBoardPage() {
     const res = await fetch(`/api/tactics/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, formation_name: detectedFormation ?? formationName, view, tokens, arrows }),
+      body: JSON.stringify({ title, formation_name: detectedFormation ?? formationName, view, press_level: pressLevel, description, tokens, arrows }),
     });
     setSaving(false);
     if (res.ok) setDirty(false);
@@ -693,7 +733,6 @@ export default function TacticsBoardPage() {
             </div>
 
             {!isHalf && <div className="space-y-2 bg-gray-900/60 border border-white/10 rounded-xl p-3">
-              {aiConsentModal}
               <p className="text-xs text-gray-400 font-bold flex items-center gap-1.5"><Wand2 size={13} /> AI에게 전술 물어보기</p>
               <div className="flex gap-2">
                 <input
@@ -789,6 +828,28 @@ export default function TacticsBoardPage() {
               <Repeat size={13} /> 반복
             </button>
             <p className="text-[11px] text-gray-600">도착 지점이 같은 움직임·패스가 같이 도착해요{hasBall ? "" : " (패스는 공이 있어야 재생돼요)"}</p>
+          </div>
+        )}
+
+        {/* 압박 강도: 재생할 때 상대가 공 쪽으로 자동으로 따라 움직이는 정도. 반코트(세트피스)에는 적용하지 않는다 */}
+        {!isHalf && (editable || pressLevel !== "none") && (
+          <div className="flex items-center flex-wrap gap-1.5">
+            <span className="text-[11px] font-bold text-gray-500 mr-0.5">상대 압박</span>
+            {editable ? PRESS_LEVELS.map(l => (
+              <button
+                key={l}
+                disabled={playing}
+                onClick={() => { setPressLevel(l); setDirty(true); }}
+                className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition-colors disabled:opacity-40 ${
+                  pressLevel === l ? "bg-white/15 border-white/20 text-white" : "bg-gray-900 border-white/10 text-gray-500 hover:text-gray-300"
+                }`}
+              >
+                {PRESS_LABELS[l]}
+              </button>
+            )) : (
+              <span className="text-xs font-bold text-gray-300">{PRESS_LABELS[pressLevel]}</span>
+            )}
+            {editable && pressLevel !== "none" && <span className="text-[11px] text-gray-600">재생할 때 공 가까운 상대가 따라 움직여요</span>}
           </div>
         )}
 
@@ -924,6 +985,49 @@ export default function TacticsBoardPage() {
             );
           })}
         </div>
+
+        {aiConsentModal}
+
+        {(editable || description.trim()) && (
+          <div className="space-y-2 bg-gray-900/60 border border-white/10 rounded-xl p-3">
+            <p className="text-xs text-gray-400 font-bold">전술 설명</p>
+            {editable ? (
+              <>
+                <textarea
+                  value={description}
+                  onChange={e => { setDescription(e.target.value.slice(0, MAX_DESCRIPTION)); setDirty(true); }}
+                  rows={5}
+                  placeholder="선수들에게 전달할 설명을 적어 주세요. 예: 공을 뺏으면 바로 앞으로 길게, 윙은 크게 벌려서 뛰기"
+                  className="w-full bg-gray-800 border border-white/10 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-gray-600 resize-y"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-gray-600">{description.length}/{MAX_DESCRIPTION}</span>
+                  <button
+                    onClick={polishDescription}
+                    disabled={description.trim().length < 5 || polishing}
+                    className="flex items-center gap-1 text-xs font-bold bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black px-3 py-2 rounded-lg transition-colors shrink-0"
+                  >
+                    {polishing ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+                    AI 다듬기
+                  </button>
+                </div>
+                {polishError && <p className="text-xs text-red-400">{polishError}</p>}
+                {polished !== null && (
+                  <div className="bg-gray-800/80 border border-emerald-500/30 rounded-lg p-3 space-y-2">
+                    <p className="text-[11px] font-bold text-emerald-400">AI가 다듬은 글 (적용하기 전에는 바뀌지 않아요)</p>
+                    <p className="text-sm text-gray-200 whitespace-pre-wrap">{polished}</p>
+                    <div className="flex gap-2">
+                      <button onClick={applyPolished} className="text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-black px-3 py-1.5 rounded-lg transition-colors">적용</button>
+                      <button onClick={() => setPolished(null)} className="text-xs font-bold bg-gray-900 border border-white/10 text-gray-300 hover:text-white px-3 py-1.5 rounded-lg transition-colors">취소</button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-gray-200 whitespace-pre-wrap">{description}</p>
+            )}
+          </div>
+        )}
 
         {editable && (
           <button

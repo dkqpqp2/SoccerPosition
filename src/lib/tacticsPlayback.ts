@@ -1,4 +1,4 @@
-import type { Arrow, Token } from "@/lib/tacticsBoard";
+import type { Arrow, PressLevel, Token } from "@/lib/tacticsBoard";
 
 /**
  * 전술판 재생 계산. 전술판 페이지와 팀 라운지의 전술 설명이 똑같이 움직이도록 한 곳에서 계산한다.
@@ -13,6 +13,14 @@ const MIN_STEP_MS = 800;
 const MAX_STEP_MS = 3500;
 const EMPTY_STEP_MS = 300;
 const MOVER_MAX_DIST = 14; // 움직임 화살표 시작점에서 이 거리(피치 가로 % 기준) 안의 가장 가까운 선수가 그 화살표를 따라 움직임
+// 압박 강도별 자동 움직임: 공이 도착하는 곳 가까이의 상대 N명이 거리의 ratio만큼 다가가고(한 단계 최대 cap),
+// 강일 때는 나머지 상대(골키퍼 제외)도 조금(blockRatio) 공 쪽으로 쏠린다. 거리는 피치 가로 % 기준(세로는 aspect 반영)
+const PRESS: Record<Exclude<PressLevel, "none">, { count: number; ratio: number; cap: number; blockRatio: number }> = {
+  weak: { count: 2, ratio: 0.25, cap: 10, blockRatio: 0 },
+  medium: { count: 3, ratio: 0.35, cap: 14, blockRatio: 0 },
+  strong: { count: 5, ratio: 0.5, cap: 18, blockRatio: 0.12 },
+};
+const PRESS_SKIP_DIST = 4; // 이미 공 도착점 가까이에 있는 선수는 안 움직임
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 type PlaybackArrow = Pick<Arrow, "x1" | "y1" | "x2" | "y2" | "mode">;
@@ -46,7 +54,7 @@ function pointOnArrow(a: PlaybackArrow, t: number) {
 // 단계는 공이 가는 패스 순서대로 만들고, 도착 지점이 그 패스 끝점 근처인 움직임을 같은 단계에 묶어서
 // 공과 선수가 같은 시간에 같은 지점으로 도착하게 함. 어떤 패스와도 안 맞는 움직임은 번호 순서대로
 // 같은 번호의 단계에 붙이고(없으면 새 단계), 움직임은 시작점에서 가장 가까운 선수(이전 단계 이동 결과 기준)가 따라감
-export function buildPlaybackSteps(tokens: Token[], arrows: Arrow[], aspect = 1.4): PlaybackStep[] {
+export function buildPlaybackSteps(tokens: Token[], arrows: Arrow[], aspect = 1.4, press: PressLevel = "none"): PlaybackStep[] {
   const moves = arrows.filter(a => a.type === "move");
   const ballExists = tokens.some(t => t.team === "ball");
   const passes = ballExists ? arrows.filter(a => a.type === "pass") : [];
@@ -101,7 +109,35 @@ export function buildPlaybackSteps(tokens: Token[], arrows: Arrow[], aspect = 1.
     );
     if (needMs > 0) step.durationMs = Math.min(MAX_STEP_MS, Math.max(MIN_STEP_MS, needMs));
   });
+  if (press !== "none") addPressMoves(steps, tokens, aspect, press);
   return steps;
+}
+
+// 공이 가는 단계마다 상대 선수를 공 도착점 쪽으로 자동으로 움직인다. 직접 그린 화살표를 따라가는 선수는 건드리지 않는다.
+function addPressMoves(steps: PlaybackStep[], tokens: Token[], aspect: number, press: Exclude<PressLevel, "none">) {
+  const cfg = PRESS[press];
+  const explicit = new Set(steps.flatMap(s => s.moves.map(m => m.tokenId)));
+  const cur: Positions = {};
+  const pool = tokens.filter(t => t.team === "opp" && t.label !== "GK" && !explicit.has(t.id));
+  pool.forEach(t => { cur[t.id] = { x: t.x, y: t.y }; });
+  const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, (a.y - b.y) * aspect);
+
+  steps.forEach((step, i) => {
+    if (!step.pass) return;
+    const target = { x: step.pass.arrow.x2, y: step.pass.arrow.y2 };
+    const ranked = pool.filter(t => dist(cur[t.id], target) > PRESS_SKIP_DIST).sort((a, b) => dist(cur[a.id], target) - dist(cur[b.id], target));
+    ranked.forEach((t, rank) => {
+      const ratio = rank < cfg.count ? cfg.ratio : cfg.blockRatio;
+      if (ratio <= 0) return;
+      const from = cur[t.id];
+      const d = dist(from, target);
+      const travel = Math.min(d * ratio, cfg.cap);
+      const k = travel / d;
+      const to = { x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k };
+      step.moves.push({ tokenId: t.id, arrow: { id: `press-${i}-${t.id}`, x1: from.x, y1: from.y, x2: to.x, y2: to.y, mode: "straight", type: "move" } });
+      cur[t.id] = to;
+    });
+  });
 }
 
 /** 재생할 때 상대 선수가 따라가는 움직임 화살표의 id — 화면에서 우리 쪽 화살표와 다르게 그리려고 쓴다 */
