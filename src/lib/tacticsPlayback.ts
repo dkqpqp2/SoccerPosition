@@ -154,6 +154,27 @@ export function playbackTotalMs(steps: PlaybackStep[]): number {
   return steps.reduce((sum, s) => sum + s.durationMs, 0);
 }
 
+/** 재생 시간(elapsedMs)에 해당하는 단계 index. 끝났으면 마지막 단계, 단계가 없으면 0. */
+export function stepIndexAt(steps: PlaybackStep[], elapsedMs: number): number {
+  let end = 0;
+  for (let i = 0; i < steps.length; i++) {
+    end += steps[i].durationMs;
+    if (elapsedMs < end) return i;
+  }
+  return Math.max(0, steps.length - 1);
+}
+
+/** 한 단계에 보여 줄 설명: 패스 화살표의 설명 → 없으면 움직임 화살표 중 설명이 있는 첫 번째 → 없으면 "" */
+export function stepCaption(step: PlaybackStep): string {
+  const fromPass = step.pass?.arrow.caption?.trim();
+  if (fromPass) return fromPass;
+  for (const m of step.moves) {
+    const c = m.arrow.caption?.trim();
+    if (c) return c;
+  }
+  return "";
+}
+
 /** 재생을 시작하고 elapsedMs가 지났을 때 모든 말(선수·상대·공)의 위치. 끝나면 모두 도착한 위치. */
 export function positionsAt(steps: PlaybackStep[], tokens: Token[], elapsedMs: number): Positions {
   const ballId = tokens.find(t => t.team === "ball")?.id;
