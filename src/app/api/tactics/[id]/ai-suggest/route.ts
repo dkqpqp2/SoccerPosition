@@ -3,11 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole, canManage } from "@/lib/team";
+import { DAILY_LIMIT, UNLIMITED_TEAM_ID, kstDateString } from "@/lib/tacticsAi";
 import Anthropic from "@anthropic-ai/sdk";
-
-// 하루 호출 제한 없이 쓸 수 있는 팀 (운영팀 본인 — 비용 폭주 방지 제한에서 제외)
-const UNLIMITED_TEAM_ID = "0216d6ae-fcd1-4c2a-b439-4e2aad003e47";
-const DAILY_LIMIT = 10;
 
 interface TokenInput {
   team: "us" | "opp" | "ball";
@@ -23,10 +20,6 @@ interface ArrowInput {
   x2: number;
   y2: number;
   type: "move" | "pass";
-}
-
-function kstDateString(): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
 }
 
 function clamp01to100(n: unknown): number | null {

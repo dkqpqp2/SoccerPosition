@@ -11,6 +11,26 @@ export function normalizeView(v: unknown): BoardView {
   return v === "half" ? "half" : "full";
 }
 
+// 압박 강도: 재생할 때 상대 선수가 공 쪽으로 자동으로 얼마나 따라 움직이는지 (전체 코트 전술판에만 적용)
+export type PressLevel = "none" | "weak" | "medium" | "strong";
+export const PRESS_LEVELS: readonly PressLevel[] = ["none", "weak", "medium", "strong"];
+export const PRESS_LABELS: Record<PressLevel, string> = { none: "없음", weak: "약", medium: "중", strong: "강" };
+export const MAX_DESCRIPTION = 1000;
+
+export function isPressLevel(v: unknown): v is PressLevel {
+  return typeof v === "string" && (PRESS_LEVELS as readonly string[]).includes(v);
+}
+
+/** 전술 설명 글 정리: 문자열이 아니면 null(바꾸지 않음), 문자열이면 앞뒤 공백을 지우고 MAX_DESCRIPTION자까지만 */
+export function clampDescription(v: unknown): string | null {
+  return typeof v === "string" ? v.trim().slice(0, MAX_DESCRIPTION) : null;
+}
+
+/** 밖에서 온 값(DB, 요청)을 믿지 않고 압박 강도로 정리 — 모르는 값은 "none" */
+export function normalizePress(v: unknown): PressLevel {
+  return isPressLevel(v) ? v : "none";
+}
+
 export type LineMode = "curve" | "straight";
 export type LineType = "move" | "pass";
 

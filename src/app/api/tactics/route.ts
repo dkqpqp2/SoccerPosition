@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole, canManage } from "@/lib/team";
-import { clampTexts, isViewValue } from "@/lib/tacticsBoard";
+import { clampDescription, clampTexts, isPressLevel, isViewValue } from "@/lib/tacticsBoard";
 
 // GET - 내 팀의 전체 전술판 목록 (관리자급 전용)
 export async function GET() {
@@ -37,10 +37,12 @@ export async function POST(req: NextRequest) {
   const role = await getUserRole(userId, teamId);
   if (!canManage(role)) return NextResponse.json({ error: "권한이 없어요" }, { status: 403 });
 
-  const { title, formation_name, tokens, arrows, view } = await req.json();
+  const { title, formation_name, tokens, arrows, view, press_level, description } = await req.json();
   if (!title?.trim()) return NextResponse.json({ error: "이름을 입력해주세요" }, { status: 400 });
   if (!formation_name) return NextResponse.json({ error: "포메이션을 선택해주세요" }, { status: 400 });
   if (view !== undefined && !isViewValue(view)) return NextResponse.json({ error: "view 값이 올바르지 않아요" }, { status: 400 });
+  if (press_level !== undefined && !isPressLevel(press_level)) return NextResponse.json({ error: "press_level 값이 올바르지 않아요" }, { status: 400 });
+  if (description !== undefined && typeof description !== "string") return NextResponse.json({ error: "description 값이 올바르지 않아요" }, { status: 400 });
   const clamped = clampTexts(Array.isArray(tokens) ? tokens : [], Array.isArray(arrows) ? arrows : []);
 
   const { data, error } = await supabaseAdmin
@@ -50,6 +52,8 @@ export async function POST(req: NextRequest) {
       title: title.trim(),
       formation_name,
       view: view ?? "full",
+      press_level: press_level ?? "none",
+      description: clampDescription(description) ?? "",
       tokens: clamped.tokens,
       arrows: clamped.arrows,
       created_by: userId,
