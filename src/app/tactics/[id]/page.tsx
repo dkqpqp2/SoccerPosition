@@ -9,9 +9,9 @@ import ScrimmageSelect from "@/components/ScrimmageSelect";
 import PositionSelect from "@/components/PositionSelect";
 import { zonePosition, detectFormationName, isGoalkeeper } from "@/lib/tacticsZones";
 import { FORMATIONS, PositionSlot } from "@/lib/formations";
-import { type Arrow, type BoardView, type LineMode, type LineType, type PressLevel, type Token, LINE_COLORS, LINE_LABELS, MAX_DESCRIPTION, OPP_LINE_COLOR, PITCH_ASPECT, PRESS_LABELS, PRESS_LEVELS, normalizePress, normalizeView, positionColor, arrowPath, arrowLabelPos } from "@/lib/tacticsBoard";
+import { type Arrow, type BoardView, type LineMode, type LineType, type PressLevel, type Token, LINE_COLORS, LINE_LABELS, MAX_CAPTION, MAX_DESCRIPTION, OPP_LINE_COLOR, PITCH_ASPECT, PRESS_LABELS, PRESS_LEVELS, normalizePress, normalizeView, positionColor, arrowPath, arrowLabelPos } from "@/lib/tacticsBoard";
 import { TEMPLATES, mirrorBoard } from "@/lib/tacticsTemplates";
-import { buildPlaybackSteps, opponentMoveArrowIds, playbackTotalMs, positionsAt } from "@/lib/tacticsPlayback";
+import { type PlaybackStep, buildPlaybackSteps, opponentMoveArrowIds, playbackTotalMs, positionsAt, stepCaption, stepIndexAt } from "@/lib/tacticsPlayback";
 
 interface AssignmentSummary {
   id: string;
@@ -139,6 +139,12 @@ export default function TacticsBoardPage() {
   const dragOriginRef = useRef<{ id: string; x: number; y: number } | null>(null);
   const loopRef = useRef(false);
   const rafRef = useRef<number | null>(null);
+  // 재생 중 보여 줄 단계 설명: 재생을 시작할 때의 단계 목록과 지금 단계 번호
+  const playStepsRef = useRef<PlaybackStep[]>([]);
+  const [playStepIdx, setPlayStepIdx] = useState<number | null>(null);
+  // 설명을 고치는 중인 화살표(번호 라벨을 누르면 열림). 라벨을 끌어 옮긴 건 누른 걸로 치지 않음
+  const [captionArrowId, setCaptionArrowId] = useState<string | null>(null);
+  const arrowMovedRef = useRef(false);
 
   const pitchRef = useRef<HTMLDivElement>(null);
 
@@ -153,7 +159,7 @@ export default function TacticsBoardPage() {
 
   // 재생이 끝난 뒤 보드를 편집하면 재생용 임시 위치를 걷어내서 실제 위치가 바로 보이게 함
   useEffect(() => {
-    if (!playing) setAnimPos(null);
+    if (!playing) { setAnimPos(null); setPlayStepIdx(null); }
   }, [tokens, arrows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -200,6 +206,7 @@ export default function TacticsBoardPage() {
       return;
     }
     if (arrowDrag) {
+      arrowMovedRef.current = true;
       const { x, y } = pointFromEvent(e);
       const dx = x - arrowDrag.lastX;
       const dy = y - arrowDrag.lastY;
@@ -243,12 +250,23 @@ export default function TacticsBoardPage() {
   }
 
   function startArrowDrag(arrowId: string, e: React.PointerEvent) {
+    arrowMovedRef.current = false;
     const { x, y } = pointFromEvent(e);
     setArrowDrag({ id: arrowId, lastX: x, lastY: y });
   }
 
+  function setArrowCaption(arrowId: string, text: string) {
+    setArrows(prev => prev.map(a => {
+      if (a.id !== arrowId) return a;
+      const { caption: _old, ...rest } = a; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return text ? { ...rest, caption: text.slice(0, MAX_CAPTION) } : rest;
+    }));
+    setDirty(true);
+  }
+
   function removeArrow(arrowId: string) {
     setArrows(prev => prev.filter(a => a.id !== arrowId));
+    if (captionArrowId === arrowId) setCaptionArrowId(null);
     setDirty(true);
   }
 
@@ -261,6 +279,7 @@ export default function TacticsBoardPage() {
   function resetPlayback() {
     stopPlayback();
     setAnimPos(null);
+    setPlayStepIdx(null);
   }
 
   function startPlayback() {
@@ -268,6 +287,8 @@ export default function TacticsBoardPage() {
     const steps = buildPlaybackSteps(tokens, arrows, aspect, isHalf ? "none" : pressLevel);
     if (steps.length === 0) return;
     const total = playbackTotalMs(steps);
+    playStepsRef.current = steps;
+    setCaptionArrowId(null);
 
     setPlaying(true);
     let t0 = performance.now();
@@ -282,6 +303,7 @@ export default function TacticsBoardPage() {
       const elapsed = now - t0;
       const done = elapsed >= total;
       setAnimPos(positionsAt(steps, tokens, elapsed));
+      setPlayStepIdx(stepIndexAt(steps, elapsed));
       if (done) {
         if (loopRef.current) { pauseUntil = now + 700; rafRef.current = requestAnimationFrame(frame); return; }
         setPlaying(false);
@@ -827,7 +849,7 @@ export default function TacticsBoardPage() {
             >
               <Repeat size={13} /> 반복
             </button>
-            <p className="text-[11px] text-gray-600">도착 지점이 같은 움직임·패스가 같이 도착해요{hasBall ? "" : " (패스는 공이 있어야 재생돼요)"}</p>
+            <p className="text-[11px] text-gray-600">도착 지점이 같은 움직임·패스가 같이 도착해요{hasBall ? "" : " (패스는 공이 있어야 재생돼요)"}{editable ? " · 화살표 번호를 누르면 단계 설명을 적을 수 있어요" : ""}</p>
           </div>
         )}
 
@@ -935,7 +957,8 @@ export default function TacticsBoardPage() {
                 >
                   <div
                     onPointerDown={e => { if (editable && !playing) { e.stopPropagation(); startArrowDrag(a.id, e); } }}
-                    className={`flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-black text-white shadow ${editable ? "cursor-grab active:cursor-grabbing" : "pointer-events-none"}`}
+                    onClick={() => { if (editable && !playing && !arrowMovedRef.current) setCaptionArrowId(id => (id === a.id ? null : a.id)); }}
+                    className={`flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-black text-white shadow ${editable ? "cursor-grab active:cursor-grabbing" : "pointer-events-none"} ${captionArrowId === a.id ? "ring-2 ring-yellow-300" : a.caption?.trim() ? "ring-1 ring-white" : ""}`}
                     style={{ background: oppArrowIds.has(a.id) ? "#64748b" : LINE_COLORS[a.type] }}
                   >
                     {seqByType[a.type]}
@@ -985,6 +1008,41 @@ export default function TacticsBoardPage() {
             );
           })}
         </div>
+
+        {/* 재생 중 단계 설명 띠 — 설명이 있는 단계에서만 글이 나오고, 띠 높이는 고정해 화면이 흔들리지 않게 함 */}
+        {playStepIdx !== null && playStepsRef.current.some(s => stepCaption(s)) && (() => {
+          const text = stepCaption(playStepsRef.current[playStepIdx] ?? { moves: [], durationMs: 0 });
+          return (
+            <div className="min-h-[3rem] flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2">
+              <span className="shrink-0 w-6 h-6 rounded-full bg-emerald-500 text-black text-xs font-black flex items-center justify-center">{playStepIdx + 1}</span>
+              <p className="text-sm text-emerald-50 font-medium">{text || <span className="text-gray-600">&nbsp;</span>}</p>
+            </div>
+          );
+        })()}
+
+        {/* 화살표 번호를 누르면 그 단계 설명을 적는 칸이 열림 */}
+        {editable && !playing && (() => {
+          const a = arrows.find(x => x.id === captionArrowId);
+          if (!a) return null;
+          const no = arrows.filter(x => x.type === a.type).findIndex(x => x.id === a.id) + 1;
+          return (
+            <div className="space-y-1.5 bg-gray-900/60 border border-yellow-300/30 rounded-xl p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-gray-300 font-bold">{LINE_LABELS[a.type]} {no}번 설명 <span className="text-gray-500 font-normal">· 재생할 때 코트 아래에 띠로 보여요</span></p>
+                <button onClick={() => setCaptionArrowId(null)} className="text-gray-500 hover:text-white" aria-label="설명 닫기"><X size={14} /></button>
+              </div>
+              <input
+                autoFocus
+                value={a.caption ?? ""}
+                maxLength={MAX_CAPTION}
+                onChange={e => setArrowCaption(a.id, e.target.value)}
+                placeholder="예: 윙에게 길게 연결"
+                className="w-full bg-gray-800 border border-white/10 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-gray-600"
+              />
+              <p className="text-[11px] text-gray-600 text-right">{(a.caption ?? "").length}/{MAX_CAPTION}</p>
+            </div>
+          );
+        })()}
 
         {aiConsentModal}
 
