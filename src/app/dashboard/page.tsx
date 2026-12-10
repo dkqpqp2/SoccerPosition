@@ -1011,6 +1011,18 @@ export default function Dashboard() {
                       ))}
                     </div>
                   )}
+
+                  {/* 이미 배정이 있어도 관리자는 여기서 바로 배정 화면으로 이동 */}
+                  {team?.can_manage && (
+                    <div className="px-4 pb-4">
+                      <button
+                        onClick={() => router.push(`/assign?matchId=${upcomingMatch.id}`)}
+                        className="w-full text-xs text-emerald-400 hover:text-emerald-300 font-bold border border-emerald-500/30 py-2 rounded-xl hover:bg-emerald-500/10 transition-colors"
+                      >
+                        배정하기 →
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="px-4 pb-5 text-center">
