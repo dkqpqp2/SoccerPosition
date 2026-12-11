@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole, canManage, sanitizeResult, sanitizeBackups } from "@/lib/team";
+import { sortAssignmentsForImport, kstToday } from "@/lib/assignmentImport";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -33,10 +34,9 @@ export async function GET(req: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   if (all) {
-    // "불러오기"용 전체 조회일 땐 이미 지난 경기의 배정은 제외 (독립 세션은 날짜 개념이 없어 그대로 둠)
-    const today = new Date().toISOString().slice(0, 10);
-    const filtered = (data ?? []).filter((item: any) => !item.matches || item.matches.match_date >= today);
-    return NextResponse.json(filtered);
+    // "불러오기"용 전체 조회: 지난 경기의 배정도 포함한다(경기 뒤에 그 배정으로 전술판을 만들 수 있게).
+    // 앞으로 있을 경기가 위, 그 아래로 최근 순, 최대 50개
+    return NextResponse.json(sortAssignmentsForImport(data ?? [], kstToday()));
   }
 
   return NextResponse.json(data);
