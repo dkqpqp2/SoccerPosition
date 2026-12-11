@@ -259,10 +259,10 @@ export default function StatsPage() {
             <div className="flex gap-1.5 mb-5 bg-gray-900 border border-white/5 rounded-xl p-1.5">
               {SORT_OPTIONS.map(opt => (
                 <button key={opt.key} onClick={() => { setSort(opt.key); setListPage(0); }}
-                  className={`flex-1 flex items-center justify-center gap-1 text-xs font-semibold py-1.5 rounded-lg transition-colors ${
+                  className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold py-1.5 rounded-lg transition-colors ${
                     sort === opt.key ? "bg-white/10 text-white" : "text-gray-600 hover:text-gray-400"
                   }`}>
-                  {opt.icon && <opt.icon size={13} strokeWidth={2} />}
+                  {opt.icon && <opt.icon size={28} className={sort === opt.key ? "" : "opacity-60"} />}
                   {opt.label}
                 </button>
               ))}
@@ -552,7 +552,7 @@ function MyCard({ player, rank, sortKey, totalPlayers }: {
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <span className={`flex items-center gap-1 text-xs font-semibold ${sortKey === "attendance_rate" ? "text-amber-400" : "text-gray-500"}`}>
-            <AttendIcon size={12} strokeWidth={2} /> 참석률
+            <AttendIcon size={20} /> 참석률
           </span>
           <div className="flex items-center gap-1.5">
             <span className="text-[11px] text-gray-600">{player.games_played}/{player.total_matches}경기</span>
@@ -685,7 +685,7 @@ function StatBadge({ icon: Icon, value, unit, active, color, size = "sm" }: {
     <div className={`flex items-center gap-0.5 border rounded-lg font-bold ${cls} ${
       size === "lg" ? "px-2.5 py-1 text-xs" : "px-1.5 py-0.5 text-[11px]"
     }`}>
-      <Icon size={size === "lg" ? 13 : 11} strokeWidth={2} /><span>{value}{unit}</span>
+      <Icon size={size === "lg" ? 22 : 18} className={active ? "" : "opacity-70"} /><span>{value}{unit}</span>
     </div>
   );
 }
