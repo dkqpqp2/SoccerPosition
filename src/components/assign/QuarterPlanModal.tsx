@@ -110,7 +110,7 @@ export default function QuarterPlanModal({
   return (
     <div className="fixed inset-0 bg-black/70 z-50 overflow-y-auto" onClick={onClose}>
       <div className="flex min-h-full items-center justify-center px-3 py-6">
-        <div className="bg-gray-900 border border-white/10 rounded-lg shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="bg-gray-900 border border-white/10 rounded-lg shadow-2xl w-full max-w-md max-h-[calc(100dvh-3rem)] flex flex-col" onClick={e => e.stopPropagation()}>
           <div className="px-5 py-4 border-b border-white/5 flex items-start justify-between gap-3">
             <div>
               <h3 className="font-bold text-white text-base">쿼터 배분</h3>

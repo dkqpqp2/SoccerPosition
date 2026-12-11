@@ -460,7 +460,7 @@ export default function AppLayout({ children, title, helpContent }: { children: 
               </div>
             )}
 
-            <nav className="md:hidden fixed bottom-0 left-0 right-0 h-[calc(60px+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] bg-gray-900 border-t border-white/5 z-50">
+            <nav className="md:hidden fixed bottom-0 left-0 right-0 h-[calc(60px+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] bg-gray-900 border-t border-white/5 z-40">
               <div className="flex h-full">
                 {groups.map(g => {
                   const isOpen = openGroup === g.name;
