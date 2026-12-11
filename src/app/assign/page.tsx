@@ -6,7 +6,7 @@ import { useEffect, useState, useRef, Suspense } from "react";
 import {
   Calendar, AlertTriangle, ClipboardList, BarChart3, Pencil, Check, X,
   Zap, Coffee, Dices, Trophy, Save, Link2, Users, Footprints, Goal,
-  Wand2, Loader2, Bell, PenTool,
+  Wand2, Loader2, Bell, PenTool, ListChecks,
   type LucideIcon,
 } from "lucide-react";
 import { supabaseClient } from "@/lib/supabaseClient";
@@ -17,6 +17,8 @@ import AppLayout from "@/components/AppLayout";
 import { useAiConsent } from "@/components/AiConsent";
 import PickerSelect, { type PickerOption } from "@/components/PickerSelect";
 import { normalizeBackups, setBackup, substituteBackup, backupSlotsOf, type BackupSlots } from "@/lib/assignBackups";
+import { quarterBench, quarterPool } from "@/lib/quarterPlan";
+import QuarterPlanModal, { type PlanState } from "@/components/assign/QuarterPlanModal";
 
 interface Member {
   id: string;
@@ -102,6 +104,11 @@ function AssignContent() {
   const [importingTactics, setImportingTactics] = useState(false);
   const [attendingIds, setAttendingIds] = useState<Set<string>>(new Set());
   const [showAttendModal, setShowAttendModal] = useState(false);
+  // 쿼터 배분 계획: 쿼터마다 누가 뛰고 쉬는지 미리 정해 둔 표. 화면에만 들고 있다(새로고침하면 사라짐)
+  const [quarterPlan, setQuarterPlan] = useState<PlanState | null>(null);
+  const [planQuarter, setPlanQuarter] = useState(0); // 지금 적용 중인 쿼터(0부터)
+  const [planBaseIds, setPlanBaseIds] = useState<string[]>([]); // 계획을 만들 때의 전체 참가 인원 (계획을 끝내면 되돌린다)
+  const [showPlanModal, setShowPlanModal] = useState(false);
   const [shareToast, setShareToast] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [notifying, setNotifying] = useState(false);
@@ -155,6 +162,7 @@ function AssignContent() {
 
   async function saveAssignment() {
     if (!saveSessionName.trim() || saving) return;
+    const isNewQuarter = !loadedAssignmentId;
     setSaving(true);
     setSaveError("");
     if (loadedAssignmentId) {
@@ -198,6 +206,8 @@ function AssignContent() {
     setSaving(false);
     await fetchSavedAssignments();
     reset();
+    // 쿼터 배분 중이면 다음 쿼터의 인원으로 바로 넘어간다 (이미 저장한 쿼터를 고쳐 저장한 경우는 그대로)
+    if (quarterPlan && isNewQuarter && planQuarter + 1 < quarterPlan.plan.quarters) applyPlanQuarter(quarterPlan, planQuarter + 1);
   }
 
   async function deleteAssignment(id: string) {
@@ -334,6 +344,38 @@ function AssignContent() {
     await fetch("/api/matches/attendees", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ match_id: matchId, member_ids: [...ids] }) });
   }
 
+  /** 계획의 q쿼터(0부터)를 적용: 그 쿼터에 있는 사람 전체가 참가 인원이 되고, 쉬는 사람은 배정에서 빠진다 */
+  function applyPlanQuarter(state: PlanState, q: number) {
+    setAttendingIds(new Set(quarterPool(state.plan, q)));
+    setPlanQuarter(q);
+  }
+
+  function applyPlan(state: PlanState) {
+    const q = quarterPlan ? Math.min(planQuarter, state.plan.quarters - 1) : 0;
+    if (!quarterPlan) setPlanBaseIds([...attendingIds]);
+    setQuarterPlan(state);
+    applyPlanQuarter(state, q);
+    setShowPlanModal(false);
+  }
+
+  function endPlan() {
+    setQuarterPlan(null);
+    setPlanQuarter(0);
+    setAttendingIds(new Set(planBaseIds));
+  }
+
+  /** 쿼터 배분 중에는 뛰는 사람 수 = 자리 수라서, 포지션 희망으로 못 채운 빈 자리에 남은 선수를 순서대로 채운다 */
+  function fillRemainingSlots(result: Record<string, Member | null>, slots: PositionSlot[], pool: Member[], skipSlotIds: Set<string>, reservedIds: Set<string>) {
+    const used = new Set(Object.values(result).filter(Boolean).map(m => m!.id));
+    const left = pool.filter(m => !used.has(m.id) && !reservedIds.has(m.id));
+    for (const slot of slots) {
+      if (result[slot.id] || skipSlotIds.has(slot.id)) continue;
+      const m = left.shift();
+      if (!m) break;
+      result[slot.id] = m;
+    }
+  }
+
   function toggleAttending(id: string) {
     setAttendingIds(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
   }
@@ -354,6 +396,9 @@ function AssignContent() {
   }
 
   const attendingMembers = members.filter(m => attendingIds.has(m.id));
+  // 쿼터 배분 중이면 이번 쿼터에 쉬기로 한 사람은 자동·AI 배정 대상에서 뺀다 (참가 인원엔 남아서 "대기"로 집계됨)
+  const planBenchIds = new Set(quarterPlan ? quarterBench(quarterPlan.plan, planQuarter) : []);
+  const playingMembers = attendingMembers.filter(m => !planBenchIds.has(m.id));
 
   async function shareAttendees(attending: Member[]) {
     setShareToast(true);
@@ -374,7 +419,7 @@ function AssignContent() {
     const result: Record<string, Member | null> = {};
     slots.forEach(s => result[s.id] = null);
     const assignedMemberIds = new Set<string>();
-    const pool = attendingMembers;
+    const pool = playingMembers;
     const labelSlots: Record<string, string[]> = {};
     for (const slot of slots) { if (!labelSlots[slot.label]) labelSlots[slot.label] = []; labelSlots[slot.label].push(slot.id); }
     const labelWanters: Record<string, Member[]> = {};
@@ -394,6 +439,7 @@ function AssignContent() {
       const wants = pool.filter(m => m.position_2nd === slot.label && !assignedMemberIds.has(m.id) && !conflictMemberIds.has(m.id));
       if (wants.length >= 1) { result[slot.id] = wants[0]; assignedMemberIds.add(wants[0].id); }
     }
+    if (quarterPlan) fillRemainingSlots(result, slots, pool, new Set(conflictList.flatMap(c => c.slotIds)), conflictMemberIds);
     setAssigned(result);
     setAiSummary(null);
     if (conflictList.length > 0) { setConflicts(conflictList); setStep("conflict"); } else { setStep("result"); }
@@ -411,7 +457,7 @@ function AssignContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           slots: formation.slots.map(s => ({ id: s.id, label: s.label })),
-          memberIds: attendingMembers.map(m => m.id),
+          memberIds: playingMembers.map(m => m.id),
         }),
       });
       const data = await res.json();
@@ -444,9 +490,10 @@ function AssignContent() {
     const curFormation: Formation = cf ? { name: cf.name, slots: cf.slots } : FORMATIONS[selectedFormation] ?? FORMATIONS["4-3-3"];
     for (const slot of curFormation.slots) {
       if (updated[slot.id]) continue;
-      const wants = attendingMembers.filter(m => m.position_2nd === slot.label && !assignedMemberIds.has(m.id));
+      const wants = playingMembers.filter(m => m.position_2nd === slot.label && !assignedMemberIds.has(m.id));
       if (wants.length > 0) { updated[slot.id] = wants[0]; assignedMemberIds.add(wants[0].id); }
     }
+    if (quarterPlan) fillRemainingSlots(updated, curFormation.slots, playingMembers, new Set(), new Set());
     const seen = new Set<string>();
     for (const slotId of Object.keys(updated)) {
       const m = updated[slotId];
@@ -551,6 +598,7 @@ function AssignContent() {
       { icon: "👥", title: "참가자 선택", desc: "왼쪽 팀원 목록에서 이번 경기에 참가하는 선수를 선택해요." },
       { icon: "🎯", title: "포지션 배정", desc: "선수를 드래그하거나 포지션 슬롯을 클릭해 배정해요. 선호 포지션이 자동으로 추천돼요." },
       { icon: "⚡", title: "자동 배정", desc: "자동 배정 버튼을 누르면 선호 포지션 기반으로 AI가 최적 배치를 추천해요." },
+      { icon: "🧮", title: "쿼터 배분", desc: "참가 인원을 정한 뒤 '쿼터 배분 계획 만들기'를 누르면, 정규 팀원 우선·용병 최소 쿼터 보장으로 누가 몇 쿼터 뛰고 언제 쉴지 표로 짜 줘요. 일찍 가는 사람은 'N쿼터까지'로 지정하세요." },
       { icon: "📋", title: "쿼터 관리", desc: "쿼터를 추가해 전반·후반·쿼터별로 다른 배정을 저장할 수 있어요." },
       { icon: "🔗", title: "공유", desc: "저장 후 공유 링크를 팀원들에게 보내면 배정 결과를 확인할 수 있어요." },
     ]}}>
@@ -750,6 +798,45 @@ function AssignContent() {
                       )}
                     </div>
 
+                    {canManage && (quarterPlan ? (
+                      <div className="bg-gray-900 border border-white/5 rounded-lg p-4 flex flex-col gap-3">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-bold text-white flex items-center gap-1.5"><ListChecks size={14} /> 쿼터 배분</p>
+                          <button onClick={() => setShowPlanModal(true)} className="text-xs text-emerald-400 font-semibold hover:text-emerald-300">표 보기·수정</button>
+                        </div>
+                        <div className="flex gap-1.5 flex-wrap">
+                          {Array.from({ length: quarterPlan.plan.quarters }, (_, q) => (
+                            <button
+                              key={q}
+                              onClick={() => applyPlanQuarter(quarterPlan, q)}
+                              className={`flex-1 min-w-[44px] text-xs font-bold py-1.5 rounded-lg transition-colors ${planQuarter === q ? "bg-emerald-500 text-black" : "bg-gray-800 text-gray-400 hover:text-white"}`}
+                            >
+                              {q + 1}쿼터
+                            </button>
+                          ))}
+                        </div>
+                        <p className="text-xs text-gray-400">
+                          <span className="text-emerald-400 font-bold">{planQuarter + 1}쿼터</span> · 뛰는 {playingMembers.length}명 / 쉬는 {planBenchIds.size}명
+                        </p>
+                        {planBenchIds.size > 0 && (
+                          <p className="text-[11px] text-sky-300 leading-relaxed">쉬는 사람: {members.filter(m => planBenchIds.has(m.id)).map(m => m.name).join(", ")}</p>
+                        )}
+                        <p className="text-[10px] text-gray-600">저장하면 다음 쿼터 인원으로 자동으로 넘어가요.</p>
+                        <button onClick={endPlan} className="text-[11px] text-gray-600 hover:text-gray-400 text-left">계획 끝내기 (전체 인원으로 되돌리기)</button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setShowPlanModal(true)}
+                        disabled={attendingIds.size < formation.slots.length}
+                        className="w-full flex flex-col items-center gap-0.5 bg-gray-900 hover:bg-gray-800 disabled:hover:bg-gray-900 border border-white/10 disabled:opacity-50 text-white py-3 rounded-lg transition-colors"
+                      >
+                        <span className="flex items-center gap-1.5 text-sm font-bold"><ListChecks size={14} /> 쿼터 배분 계획 만들기</span>
+                        <span className="text-[11px] text-gray-500 font-normal">
+                          {attendingIds.size < formation.slots.length ? `참가 인원이 ${formation.slots.length}명 이상이어야 해요` : "누가 몇 쿼터 뛰고 언제 쉴지 미리 정해요"}
+                        </span>
+                      </button>
+                    ))}
+
                     {canManage && (
                       <div className="flex flex-col gap-2">
                         {aiConsentModal}
@@ -934,7 +1021,7 @@ function AssignContent() {
                 })()}
                 {canManage && (
                   <button
-                    onClick={() => { if (!loadedAssignmentId) setSaveSessionName(`${savedAssignments.length + 1}쿼터`); setShowSaveModal(true); }}
+                    onClick={() => { if (!loadedAssignmentId) setSaveSessionName(`${quarterPlan ? planQuarter + 1 : savedAssignments.length + 1}쿼터`); setShowSaveModal(true); }}
                     className="w-full flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-black py-3 rounded-xl font-bold transition-colors"
                   >
                     <Save size={15} /> 이 배정 저장
@@ -1087,6 +1174,16 @@ function AssignContent() {
             </div>
           </div>
         </div>
+      )}
+
+      {showPlanModal && (
+        <QuarterPlanModal
+          members={quarterPlan ? members.filter(m => planBaseIds.includes(m.id)) : attendingMembers}
+          fieldSize={formation.slots.length}
+          initial={quarterPlan}
+          onApply={applyPlan}
+          onClose={() => setShowPlanModal(false)}
+        />
       )}
 
       {/* 참가 인원 선택 모달 */}
