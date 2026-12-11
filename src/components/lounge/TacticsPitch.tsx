@@ -3,8 +3,9 @@
 import { useRef, useState } from "react";
 import {
   arrowLabelPos, arrowPath, LINE_COLORS, MAX_ARROWS, OPP_LINE_COLOR, positionColor,
-  type Arrow, type LineMode, type LineType, type Token,
+  type Arrow, type BoardView, type LineMode, type LineType, type Token,
 } from "@/lib/tacticsBoard";
+import TokenLabel from "@/components/tactics/TokenLabel";
 import { opponentMoveArrowIds, type Positions } from "@/lib/tacticsPlayback";
 
 // 이모지는 기기마다 모양이 달라서 체크무늬 축구공을 SVG로 직접 그린다 (전술판 페이지와 같은 모양)
@@ -49,6 +50,7 @@ export default function TacticsPitch({
   tokens,
   arrows,
   editable = false,
+  view = "full",
   tool = "draw",
   lineType = "move",
   lineMode = "curve",
@@ -59,6 +61,7 @@ export default function TacticsPitch({
   tokens: Token[];
   arrows: Arrow[];
   editable?: boolean;
+  view?: BoardView; // 반코트 전술판은 half (코트 그림과 선수 칩 크기가 달라진다)
   tool?: "draw" | "move";
   lineType?: LineType;
   lineMode?: LineMode;
@@ -107,6 +110,7 @@ export default function TacticsPitch({
     setDraft(null);
   }
 
+  const isHalf = view === "half";
   const seqByType: Record<LineType, number> = { move: 0, pass: 0 };
   const oppArrowIds = opponentMoveArrowIds(tokens, arrows);
 
@@ -120,11 +124,25 @@ export default function TacticsPitch({
       className={`relative w-full h-full rounded-lg overflow-hidden select-none ${editable ? "touch-none" : ""}`}
       style={{ background: "linear-gradient(180deg, #166534 0%, #14532d 40%, #15803d 60%, #166534 100%)" }}
     >
-      <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute border border-white/20 inset-[2%] rounded-sm" />
-        <div className="absolute w-full border-t border-white/20" style={{ top: "50%" }} />
-        <div className="absolute border border-white/20 rounded-full" style={{ width: "22%", height: "13%", top: "43.5%", left: "39%" }} />
-      </div>
+      {isHalf ? (
+        // 반코트: 위쪽이 골라인(y=4). 전술판 페이지와 같은 그림
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={1}>
+          <path d="M2 100 V4 H98 V100" vectorEffect="non-scaling-stroke" />
+          <rect x="44.6" y="0.4" width="10.8" height="3.6" stroke="rgba(255,255,255,0.5)" vectorEffect="non-scaling-stroke" />
+          <rect x="36.5" y="4" width="27" height="15.3" vectorEffect="non-scaling-stroke" />
+          <rect x="20.35" y="4" width="59.3" height="45.8" vectorEffect="non-scaling-stroke" />
+          <path d="M39.2 49.8 A13.5 25.4 0 0 0 60.8 49.8" vectorEffect="non-scaling-stroke" />
+          <ellipse cx="50" cy="34.6" rx="0.6" ry="0.5" fill="rgba(255,255,255,0.4)" stroke="none" />
+          <circle cx="2" cy="4" r="1" fill="rgba(250,204,21,0.6)" stroke="none" />
+          <circle cx="98" cy="4" r="1" fill="rgba(250,204,21,0.6)" stroke="none" />
+        </svg>
+      ) : (
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute border border-white/20 inset-[2%] rounded-sm" />
+          <div className="absolute w-full border-t border-white/20" style={{ top: "50%" }} />
+          <div className="absolute border border-white/20 rounded-full" style={{ width: "22%", height: "13%", top: "43.5%", left: "39%" }} />
+        </div>
+      )}
 
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
         <defs>
@@ -183,7 +201,7 @@ export default function TacticsPitch({
               setDraggingId(t.id);
             }}
             className={`absolute transform -translate-x-1/2 -translate-y-1/2 flex items-center justify-center rounded-full shadow-lg font-black leading-none text-center ${
-              t.team === "ball" ? "w-6 h-6" : "w-8 h-8 border-2 text-[10px] px-0.5"
+              t.team === "ball" ? (isHalf ? "w-5 h-5" : "w-6 h-6") : isHalf ? "w-7 h-7 border-2 px-0" : "w-8 h-8 border-2 px-0"
             } ${t.team === "opp" ? "bg-white border-gray-300 text-gray-900" : ""} ${editable && tool === "move" ? "cursor-grab active:cursor-grabbing" : ""}`}
             style={{
               left: `${(positions?.[t.id] ?? t).x}%`,
@@ -194,7 +212,7 @@ export default function TacticsPitch({
               ...(pc ? { background: pc.bg, borderColor: pc.border, color: pc.color } : {}),
             }}
           >
-            {t.team === "ball" ? <BallIcon size={24} /> : t.label}
+            {t.team === "ball" ? <BallIcon size={isHalf ? 20 : 24} /> : <TokenLabel label={t.label ?? ""} isHalf={isHalf} />}
             {editable && onRemoveToken && (t.team === "opp" || t.team === "ball") && (
               <button
                 onPointerDown={e => e.stopPropagation()}

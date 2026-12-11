@@ -205,3 +205,33 @@ export function compactBoard(b: BoardSnapshot): BoardSnapshot {
     arrows: b.arrows.map(a => ({ id: a.id, x1: round1(a.x1), y1: round1(a.y1), x2: round1(a.x2), y2: round1(a.y2), mode: a.mode, type: a.type })),
   };
 }
+
+/** 공개 공유 링크로 내보내는 전술판. 팀 id·작성자 같은 내부 값과 선수별 역할 메모(note)는 넣지 않는다. */
+export interface PublicBoard {
+  id: string;
+  title: string;
+  formation_name: string;
+  view: BoardView;
+  press_level: PressLevel;
+  description: string;
+  tokens: Token[];
+  arrows: Arrow[];
+}
+
+/** DB 행을 공개용으로 정리한다. 값은 믿지 않고 다시 검사하며, 행이 객체가 아니면 null. */
+export function publicBoardPayload(row: unknown): PublicBoard | null {
+  if (!row || typeof row !== "object") return null;
+  const r = row as Record<string, unknown>;
+  const board = sanitizeBoard(r);
+  if (!board) return null;
+  return {
+    id: typeof r.id === "string" ? r.id : "",
+    title: typeof r.title === "string" ? r.title.slice(0, 60) : "",
+    formation_name: typeof r.formation_name === "string" ? r.formation_name.slice(0, 40) : "",
+    view: normalizeView(r.view),
+    press_level: normalizePress(r.press_level),
+    description: typeof r.description === "string" ? r.description.slice(0, MAX_DESCRIPTION) : "",
+    tokens: board.tokens.map(t => { const { note: _note, ...rest } = t; return rest; }),
+    arrows: board.arrows,
+  };
+}

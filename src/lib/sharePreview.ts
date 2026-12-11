@@ -68,6 +68,19 @@ export async function getAssignmentPreview(id: string) {
   };
 }
 
+/** 공유 전술판 미리보기. 게시된 전술판만, 제목과 포메이션만 쓴다(선수 이름·메모는 넣지 않음). */
+export async function getTacticsBoardPreview(id: string) {
+  const { data } = await supabaseAdmin
+    .from("tactics_boards")
+    .select("title, formation_name")
+    .eq("id", id)
+    .eq("published", true)
+    .limit(1);
+  const row = data?.[0];
+  if (!row) return null;
+  return { title: row.title as string, formationName: row.formation_name as string };
+}
+
 export async function getLineupPreview(id: string) {
   const { data } = await supabaseAdmin
     .from("baseball_lineups")
