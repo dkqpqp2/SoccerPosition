@@ -585,10 +585,10 @@ export default function TacticsBoardPage() {
       <div className="max-w-lg mx-auto px-3 py-4 space-y-4">
         <div className="flex items-center justify-between">
           <button
-            onClick={() => router.push(editable ? "/tactics" : "/board")}
+            onClick={() => router.push(editable ? "/tactics" : "/tactics/shared")}
             className="flex items-center gap-1 text-xs text-gray-500 hover:text-white transition-colors bg-gray-900 border border-white/5 px-3 py-1.5 rounded-xl"
           >
-            <ChevronLeft size={14} /> {editable ? "목록으로" : "게시판으로"}
+            <ChevronLeft size={14} /> {editable ? "목록으로" : "전술 공유로"}
           </button>
           {editable && (
             <div className="flex items-center gap-2">
