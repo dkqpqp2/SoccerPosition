@@ -76,3 +76,9 @@ export function quarterParticipation(quarters: QuarterLike[]): ParticipationRow[
 
   return [...rows.values()].sort((a, b) => b.played - a.played || b.benched - a.benched || a.name.localeCompare(b.name, "ko"));
 }
+
+/** 수동 입력 쿼터 수 정리: 0 이상의 정수만, 터무니없이 큰 값은 막는다 */
+export function cleanExtraQuarters(v: unknown): number {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) ? Math.min(Math.max(n, 0), 999) : 0;
+}

@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam } from "@/lib/team";
-import { goalkeeperIds } from "@/lib/assignStats";
+import { autoGoalkeeperQuarters } from "@/lib/gkStats";
 
 /** GET /api/stats?year=2026 */
 export async function GET(req: NextRequest) {
@@ -62,19 +62,7 @@ export async function GET(req: NextRequest) {
   }
 
   // 골키퍼 쿼터 수: 경기에 연결된 저장 배정(쿼터)에서 골키퍼 자리에 선 횟수. 골·어시·참석은 경기 단위지만 골키퍼는 쿼터 단위로 센다
-  const gkQuartersMap: Record<string, number> = {};
-  if (matchIds.length > 0) {
-    const { data: quarters } = await supabaseAdmin
-      .from("position_assignments")
-      .select("result, formation_slots")
-      .eq("team_id", teamId)
-      .in("match_id", matchIds);
-    (quarters ?? []).forEach(q => {
-      goalkeeperIds({ result: q.result ?? {}, formation_slots: q.formation_slots }).forEach(id => {
-        gkQuartersMap[id] = (gkQuartersMap[id] ?? 0) + 1;
-      });
-    });
-  }
+  const gkQuartersMap = await autoGoalkeeperQuarters(teamId, matchIds);
 
   // 추가 경기수 (미등록 경기 수동 입력)
   const { data: yearStats } = await supabaseAdmin
@@ -106,16 +94,17 @@ export async function GET(req: NextRequest) {
   // player_stats (extra_goals, extra_assists, games_played=추가출전)
   const { data: statsData } = await supabaseAdmin
     .from("player_stats")
-    .select("member_id, goals, assists, games_played")
+    .select("member_id, goals, assists, games_played, gk_quarters")
     .eq("team_id", teamId)
     .eq("year", year);
 
-  const statsMap: Record<string, { goals: number; assists: number; extra_games: number }> = {};
+  const statsMap: Record<string, { goals: number; assists: number; extra_games: number; extra_gk: number }> = {};
   (statsData ?? []).forEach(s => {
     statsMap[s.member_id] = {
       goals:       s.goals,   // 미등록 경기 추가 골
       assists:     s.assists, // 미등록 경기 추가 어시
       extra_games: s.games_played,
+      extra_gk:    s.gk_quarters ?? 0, // 앱 밖에서 한 골키퍼 쿼터(수동 입력)
     };
   });
 
@@ -135,7 +124,7 @@ export async function GET(req: NextRequest) {
       goals:           autoGoals + extraGoals,
       assists:         autoAssists + extraAssists,
       games_played:    totalGames,
-      gk_quarters:     gkQuartersMap[m.id] ?? 0,
+      gk_quarters:     (gkQuartersMap[m.id] ?? 0) + (statsMap[m.id]?.extra_gk ?? 0),
       auto_games:      autoGames,
       extra_games:     extraGames,
       total_matches:   totalMatchCount,
