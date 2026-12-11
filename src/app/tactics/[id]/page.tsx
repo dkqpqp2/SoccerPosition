@@ -8,6 +8,7 @@ import { useAiConsent } from "@/components/AiConsent";
 import ScrimmageSelect from "@/components/ScrimmageSelect";
 import { assignmentToTokens } from "@/lib/assignmentImport";
 import AssignmentPicker from "@/components/tactics/AssignmentPicker";
+import TokenLabel from "@/components/tactics/TokenLabel";
 import PositionSelect from "@/components/PositionSelect";
 import { zonePosition, detectFormationName, isGoalkeeper } from "@/lib/tacticsZones";
 import { FORMATIONS, PositionSlot } from "@/lib/formations";
@@ -980,7 +981,7 @@ export default function TacticsBoardPage() {
               key={t.id}
               onPointerDown={e => { if (editable && !playing && tool === "move") { e.stopPropagation(); dragOriginRef.current = { id: t.id, x: t.x, y: t.y }; setDraggingId(t.id); } }}
               className={`absolute transform -translate-x-1/2 -translate-y-1/2 flex items-center justify-center rounded-full shadow-lg font-black leading-none text-center ${
-                t.team === "ball" ? (isHalf ? "w-5 h-5" : "w-6 h-6") : isHalf ? "w-7 h-7 border-2 text-[9px] px-0" : "w-8 h-8 border-2 text-[10px] px-0.5"
+                t.team === "ball" ? (isHalf ? "w-5 h-5" : "w-6 h-6") : isHalf ? "w-7 h-7 border-2 px-0" : "w-8 h-8 border-2 px-0"
               } ${t.team === "opp" ? "bg-white border-gray-300 text-gray-900" : ""
               } ${editable && !playing && tool === "move" ? "cursor-grab active:cursor-grabbing" : ""} ${selectedTokenId === t.id ? "ring-2 ring-yellow-300" : ""}`}
               style={{
@@ -990,7 +991,7 @@ export default function TacticsBoardPage() {
                 ...(pc ? { background: pc.bg, borderColor: pc.border, color: pc.color } : {}),
               }}
             >
-              {t.team === "ball" ? <BallIcon size={isHalf ? 20 : 24} /> : t.label}
+              {t.team === "ball" ? <BallIcon size={isHalf ? 20 : 24} /> : <TokenLabel label={t.label ?? ""} isHalf={isHalf} />}
               {editable && !playing && (t.team === "opp" || t.team === "ball") && (
                 <button
                   onPointerDown={e => e.stopPropagation()}
