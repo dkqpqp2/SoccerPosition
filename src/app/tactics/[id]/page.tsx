@@ -6,6 +6,7 @@ import { Plus, Undo2, Trash2, X, ChevronLeft, ChevronDown, Check, Trash, Save, D
 import AppLayout from "@/components/AppLayout";
 import { useAiConsent } from "@/components/AiConsent";
 import ScrimmageSelect from "@/components/ScrimmageSelect";
+import { assignmentToTokens } from "@/lib/assignmentImport";
 import PositionSelect from "@/components/PositionSelect";
 import { zonePosition, detectFormationName, isGoalkeeper } from "@/lib/tacticsZones";
 import { FORMATIONS, PositionSlot } from "@/lib/formations";
@@ -479,14 +480,7 @@ export default function TacticsBoardPage() {
       const data: AssignmentDetail = await res.json();
       setFormationName(FORMATIONS[data.formation_name] ? data.formation_name : formationName);
       setTokens(prev => [
-        ...(data.formation_slots ?? []).map(s => ({
-          id: s.id,
-          x: s.x,
-          y: s.y,
-          team: "us" as const,
-          label: data.result?.[s.id]?.name ?? s.label,
-          pos: s.label,
-        })),
+        ...assignmentToTokens(data),
         ...prev.filter(t => t.team !== "us"),
       ]);
       setDirty(true);

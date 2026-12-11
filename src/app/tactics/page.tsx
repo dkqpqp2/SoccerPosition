@@ -6,7 +6,14 @@ import { Plus, PenTool, Check } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 import ScrimmageSelect from "@/components/ScrimmageSelect";
 import { FORMATIONS } from "@/lib/formations";
+import { assignmentToTokens, boardFormationName, type ImportableAssignment } from "@/lib/assignmentImport";
 import { TEMPLATES, TEMPLATE_CATEGORIES, STYLE_DISCLAIMER, instantiateTemplate, type TacticsTemplate } from "@/lib/tacticsTemplates";
+
+interface AssignmentItem extends ImportableAssignment {
+  id: string;
+  session_name: string;
+  matches?: { title: string; match_date: string } | null;
+}
 
 interface TacticsBoard {
   id: string;
@@ -29,7 +36,8 @@ export default function TacticsListPage() {
   const [formationName, setFormationName] = useState("4-3-3");
   const [creating, setCreating] = useState(false);
   // 만들기 창 단계: 고르기 → (빈 전술판 | 템플릿 목록 → 이름 확인)
-  const [step, setStep] = useState<"choose" | "blank" | "template" | "templateTitle">("choose");
+  const [step, setStep] = useState<"choose" | "blank" | "template" | "templateTitle" | "assign">("choose");
+  const [assignList, setAssignList] = useState<AssignmentItem[] | null>(null);
   const [category, setCategory] = useState<TacticsTemplate["category"]>(TEMPLATE_CATEGORIES[0].key);
   const [pickedTemplate, setPickedTemplate] = useState<TacticsTemplate | null>(null);
   const [customNames, setCustomNames] = useState<Record<string, string>>({});
@@ -57,6 +65,34 @@ export default function TacticsListPage() {
         title,
         formation_name: formationName,
         tokens: FORMATIONS[formationName].slots.map(s => ({ id: s.id, x: s.x, y: s.y, team: "us", label: s.label, pos: s.label })),
+        arrows: [],
+      }),
+    });
+    setCreating(false);
+    if (res.ok) {
+      const board = await res.json();
+      router.push(`/tactics/${board.id}`);
+    }
+  }
+
+  async function openAssignStep() {
+    setStep("assign");
+    if (assignList) return;
+    const res = await fetch("/api/assignments?all=true");
+    setAssignList(res.ok ? await res.json() : []);
+  }
+
+  // 포지션 배정을 그대로 전술판으로: 우리 팀 11명 자리와 배정된 선수 이름을 가져온다
+  async function createFromAssignment(item: AssignmentItem) {
+    if (creating) return;
+    setCreating(true);
+    const res = await fetch("/api/tactics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: `${item.matches?.title ?? "독립 세션"} · ${item.session_name}`,
+        formation_name: boardFormationName(item, n => !!FORMATIONS[n]),
+        tokens: assignmentToTokens(item),
         arrows: [],
       }),
     });
@@ -145,10 +181,44 @@ export default function TacticsListPage() {
                   <p className="text-sm font-bold text-white">템플릿으로 시작</p>
                   <p className="text-[11px] text-gray-500 mt-0.5">코너킥·역습·압박·빌드업처럼 미리 짜 둔 전술에서 시작해 우리 팀에 맞게 고쳐요</p>
                 </button>
+                <button onClick={openAssignStep} className="w-full text-left bg-gray-800 hover:bg-gray-800/70 border border-white/10 rounded-xl px-4 py-3 transition-colors">
+                  <p className="text-sm font-bold text-white">포지션 배정에서 시작</p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">이미 짠 경기 배정을 그대로 가져와요. 포메이션과 선수 이름이 채워진 채로 시작해요</p>
+                </button>
                 <button onClick={() => setStep("blank")} className="w-full text-left bg-gray-800 hover:bg-gray-800/70 border border-white/10 rounded-xl px-4 py-3 transition-colors">
                   <p className="text-sm font-bold text-white">빈 전술판</p>
                   <p className="text-[11px] text-gray-500 mt-0.5">포메이션만 고르고 직접 그려요</p>
                 </button>
+              </div>
+            )}
+
+            {step === "assign" && (
+              <div>
+                <button onClick={() => setStep("choose")} className="text-xs text-gray-500 hover:text-white mb-3">← 뒤로</button>
+                {assignList === null ? (
+                  <div className="flex justify-center py-8">
+                    <div className="w-5 h-5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
+                  </div>
+                ) : assignList.length === 0 ? (
+                  <p className="text-sm text-gray-600 text-center py-8">불러올 포지션 배정이 없어요</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {assignList.map(item => (
+                      <button
+                        key={item.id}
+                        onClick={() => createFromAssignment(item)}
+                        disabled={creating}
+                        className="w-full text-left bg-gray-800 hover:bg-gray-800/70 disabled:opacity-50 border border-white/5 rounded-xl px-3 py-2.5 transition-colors"
+                      >
+                        <p className="text-sm font-bold text-white">{item.matches?.title ?? "독립 세션"} · {item.session_name}</p>
+                        <p className="text-[11px] text-gray-500 mt-0.5">
+                          {item.formation_name}{item.matches?.match_date ? ` · ${item.matches.match_date}` : ""}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[10px] text-gray-600 mt-3">고른 배정으로 전술판을 바로 만들어요. 이름은 만든 뒤에 바꿀 수 있어요.</p>
               </div>
             )}
 
