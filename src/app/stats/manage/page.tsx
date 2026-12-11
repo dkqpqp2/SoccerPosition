@@ -3,7 +3,8 @@
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Users, Lightbulb, Footprints, Plus, Goal, Target, Calendar, Save, Check, Hand } from "lucide-react";
+import { Users, Lightbulb, Plus, Calendar, Save, Check } from "lucide-react";
+import { GoalIcon, AssistIcon, AttendIcon, KeeperIcon } from "@/components/StatIcons";
 import AppLayout from "@/components/AppLayout";
 
 interface Entry {
@@ -159,10 +160,10 @@ export default function StatsManagePage() {
             {/* 컬럼 헤더 */}
             <div className="grid grid-cols-[1fr_60px_80px_100px_100px] items-center px-4 py-2.5 border-b border-white/10 bg-white/3">
               <span className="text-xs text-gray-500 font-semibold">선수</span>
-              <span className="flex items-center justify-center gap-1 text-xs text-gray-400 font-semibold text-center"><Footprints size={12} strokeWidth={2} /> 자동</span>
+              <span className="flex items-center justify-center gap-1 text-xs text-gray-400 font-semibold text-center"><AttendIcon size={12} strokeWidth={2} /> 자동</span>
               <span className="flex items-center justify-center gap-1 text-xs text-amber-400 font-semibold text-center"><Plus size={12} strokeWidth={2} /> 추가출전</span>
-              <span className="flex items-center justify-center gap-1 text-xs text-emerald-400 font-semibold text-center"><Goal size={12} strokeWidth={2} /> 골</span>
-              <span className="flex items-center justify-center gap-1 text-xs text-sky-400 font-semibold text-center"><Target size={12} strokeWidth={2} /> 어시</span>
+              <span className="flex items-center justify-center gap-1 text-xs text-emerald-400 font-semibold text-center"><GoalIcon size={12} strokeWidth={2} /> 골</span>
+              <span className="flex items-center justify-center gap-1 text-xs text-sky-400 font-semibold text-center"><AssistIcon size={12} strokeWidth={2} /> 어시</span>
             </div>
 
             {/* 선수별 행 */}
@@ -222,7 +223,7 @@ export default function StatsManagePage() {
 
                   {/* 골키퍼 쿼터: 자동(읽기전용) + 앱 밖에서 한 추가분(수동) */}
                   <div className="col-span-full flex items-center justify-end gap-2 pt-1.5">
-                    <span className="flex items-center gap-1 text-[11px] text-yellow-400 font-semibold"><Hand size={11} strokeWidth={2} /> 골키퍼</span>
+                    <span className="flex items-center gap-1 text-[11px] text-yellow-400 font-semibold"><KeeperIcon size={11} strokeWidth={2} /> 골키퍼</span>
                     {entry.auto_gk > 0 && <span className="text-[10px] text-yellow-500/60 font-semibold">자동 {entry.auto_gk}쿼터</span>}
                     <Counter
                       value={entry.extra_gk}
@@ -241,7 +242,7 @@ export default function StatsManagePage() {
 
               {/* 자동 안내 */}
               <div className="bg-white/3 border border-white/5 rounded-xl px-3 py-2">
-                <p className="flex items-center gap-1.5 text-[11px] text-gray-500 mb-1.5 font-semibold"><Footprints size={12} strokeWidth={2} /> 자동 출전 수 계산 방식</p>
+                <p className="flex items-center gap-1.5 text-[11px] text-gray-500 mb-1.5 font-semibold"><AttendIcon size={12} strokeWidth={2} /> 자동 출전 수 계산 방식</p>
                 <p className="text-[11px] text-gray-600">경기 배정 페이지에서 참석 체크 시 자동 반영돼요</p>
               </div>
 

@@ -3,7 +3,9 @@
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Goal, Target, Footprints, BarChart3, Trophy, Pencil, Medal, Hand, type LucideIcon } from "lucide-react";
+import type { ComponentType } from "react";
+import { BarChart3, Trophy, Pencil, Medal } from "lucide-react";
+import { GoalIcon, AssistIcon, AttendIcon, KeeperIcon, type StatIconProps } from "@/components/StatIcons";
 import AppLayout from "@/components/AppLayout";
 
 interface PlayerStat {
@@ -40,11 +42,11 @@ type MainTab = "stats" | "records" | "scrimmage";
 const CURRENT_YEAR = new Date().getFullYear();
 const PAGE_SIZE    = 10;
 
-const SORT_OPTIONS: { key: SortKey; icon: LucideIcon | null; label: string }[] = [
-  { key: "goals",           icon: Goal,       label: "골" },
-  { key: "assists",         icon: Target,     label: "어시" },
-  { key: "attendance_rate", icon: Footprints, label: "참석률" },
-  { key: "gk_quarters",     icon: Hand,       label: "GK" },
+const SORT_OPTIONS: { key: SortKey; icon: ComponentType<StatIconProps> | null; label: string }[] = [
+  { key: "goals",           icon: GoalIcon,       label: "골" },
+  { key: "assists",         icon: AssistIcon,     label: "어시" },
+  { key: "attendance_rate", icon: AttendIcon, label: "참석률" },
+  { key: "gk_quarters",     icon: KeeperIcon,       label: "GK" },
   { key: "name",            icon: null,       label: "가나다" },
 ];
 
@@ -538,10 +540,10 @@ function MyCard({ player, rank, sortKey, totalPlayers }: {
 
         {/* 스탯 뱃지 */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <StatBadge icon={Goal}   value={player.goals}   unit="골"  active={sortKey === "goals"}   color="emerald" size="lg" />
-          <StatBadge icon={Target} value={player.assists} unit="도움" active={sortKey === "assists"} color="sky"     size="lg" />
+          <StatBadge icon={GoalIcon}   value={player.goals}   unit="골"  active={sortKey === "goals"}   color="emerald" size="lg" />
+          <StatBadge icon={AssistIcon} value={player.assists} unit="도움" active={sortKey === "assists"} color="sky"     size="lg" />
           {((player.gk_quarters ?? 0) > 0 || sortKey === "gk_quarters") && (
-            <StatBadge icon={Hand} value={player.gk_quarters ?? 0} unit="쿼터" active={sortKey === "gk_quarters"} color="yellow" size="lg" />
+            <StatBadge icon={KeeperIcon} value={player.gk_quarters ?? 0} unit="쿼터" active={sortKey === "gk_quarters"} color="yellow" size="lg" />
           )}
         </div>
       </div>
@@ -550,7 +552,7 @@ function MyCard({ player, rank, sortKey, totalPlayers }: {
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <span className={`flex items-center gap-1 text-xs font-semibold ${sortKey === "attendance_rate" ? "text-amber-400" : "text-gray-500"}`}>
-            <Footprints size={12} strokeWidth={2} /> 참석률
+            <AttendIcon size={12} strokeWidth={2} /> 참석률
           </span>
           <div className="flex items-center gap-1.5">
             <span className="text-[11px] text-gray-600">{player.games_played}/{player.total_matches}경기</span>
@@ -641,10 +643,10 @@ function CompactRow({ player, rank, sortKey }: {
 
       {/* 스탯 */}
       <div className="flex items-center gap-1.5 shrink-0">
-        <StatBadge icon={Goal}   value={player.goals}   unit="골"  active={sortKey === "goals"}   color="emerald" size="sm" />
-        <StatBadge icon={Target} value={player.assists} unit="도움" active={sortKey === "assists"} color="sky"     size="sm" />
+        <StatBadge icon={GoalIcon}   value={player.goals}   unit="골"  active={sortKey === "goals"}   color="emerald" size="sm" />
+        <StatBadge icon={AssistIcon} value={player.assists} unit="도움" active={sortKey === "assists"} color="sky"     size="sm" />
         {((player.gk_quarters ?? 0) > 0 || sortKey === "gk_quarters") && (
-          <StatBadge icon={Hand} value={player.gk_quarters ?? 0} unit="" active={sortKey === "gk_quarters"} color="yellow" size="sm" />
+          <StatBadge icon={KeeperIcon} value={player.gk_quarters ?? 0} unit="" active={sortKey === "gk_quarters"} color="yellow" size="sm" />
         )}
       </div>
 
@@ -670,7 +672,7 @@ function CompactRow({ player, rank, sortKey }: {
    공통 스탯 뱃지
 ═══════════════════════════════════════ */
 function StatBadge({ icon: Icon, value, unit, active, color, size = "sm" }: {
-  icon: LucideIcon; value: number; unit: string;
+  icon: ComponentType<StatIconProps>; value: number; unit: string;
   active: boolean; color: "emerald" | "sky" | "yellow";
   size?: "sm" | "lg";
 }) {
