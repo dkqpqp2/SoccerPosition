@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getUserAndTeam, getUserRole, canManage, canEditJersey } from "@/lib/team";
+import { getUserAndTeam, getUserRole, canManage, canEditJersey, isValidJerseyNumber, MAX_JERSEY_NUMBER } from "@/lib/team";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -56,6 +56,9 @@ export async function POST(req: NextRequest) {
 
   if (jersey_number !== undefined && !canEditJersey(role)) {
     return NextResponse.json({ error: "등번호는 팀장과 회장만 입력할 수 있어요" }, { status: 403 });
+  }
+  if (jersey_number !== undefined && jersey_number !== null && !isValidJerseyNumber(jersey_number)) {
+    return NextResponse.json({ error: `등번호는 0~${MAX_JERSEY_NUMBER} 사이의 숫자로 입력해주세요` }, { status: 400 });
   }
 
   if (jersey_number !== undefined && jersey_number !== null) {
