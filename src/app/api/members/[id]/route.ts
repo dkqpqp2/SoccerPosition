@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getUserAndTeam, getUserRole, canManage } from "@/lib/team";
+import { getUserAndTeam, getUserRole, canManage, canEditJersey } from "@/lib/team";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions);
@@ -19,8 +19,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const { name, position_1st, position_2nd, jersey_number, is_mercenary, is_cafe_mercenary, referrer } = await req.json();
 
-  if (jersey_number !== undefined && role !== "owner") {
-    return NextResponse.json({ error: "등번호는 팀장만 수정할 수 있어요" }, { status: 403 });
+  if (jersey_number !== undefined && !canEditJersey(role)) {
+    return NextResponse.json({ error: "등번호는 팀장과 회장만 수정할 수 있어요" }, { status: 403 });
   }
 
   if (jersey_number !== undefined && jersey_number !== null) {

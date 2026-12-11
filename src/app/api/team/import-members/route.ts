@@ -8,7 +8,7 @@ import { planImport, type SourceMember } from "@/lib/importMembers";
 
 // 다른 내 팀에서 팀원을 "한 번 복사"한다. 가져온 뒤에는 두 팀이 따로 움직인다.
 // 계정(user_id)은 연결하지 않는다 = 임의 팀원. 본인 동의 없이 다른 팀에 가입시키지 않으려는 것이다.
-// 등번호는 팀장만 입력할 수 있는 규칙(/api/members)과 맞춰 대상 팀의 팀장만 가져올 수 있다.
+// 등번호까지 같이 가져오므로, 등번호 입력 권한(/api/members: 팀장·회장)보다 좁게 대상 팀의 팀장만 가져올 수 있다.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IMPORT = 200;
