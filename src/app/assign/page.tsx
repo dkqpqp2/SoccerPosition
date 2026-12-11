@@ -6,7 +6,7 @@ import { useEffect, useState, useRef, Suspense } from "react";
 import {
   Calendar, AlertTriangle, ClipboardList, BarChart3, Pencil, Check, X,
   Zap, Coffee, Dices, Trophy, Save, Link2, Users, Footprints, Goal,
-  Wand2, Loader2, Bell, PenTool,
+  Wand2, Loader2, Bell, PenTool, Hand,
   type LucideIcon,
 } from "lucide-react";
 import { supabaseClient } from "@/lib/supabaseClient";
@@ -428,6 +428,18 @@ function AssignContent() {
     }
   }
 
+  // 자동 배정 없이 빈 자리에서 시작해 슬롯을 눌러 직접 배정
+  function startManualAssign() {
+    if (attendingIds.size === 0) return;
+    setAssigned({});
+    setBackups({});
+    setConflicts([]);
+    setConflictChoices({});
+    setAiSummary(null);
+    setAiAssignError("");
+    setStep("result");
+  }
+
   function resolveConflicts() {
     const updated = { ...assigned };
     const assignedMemberIds = new Set(Object.values(updated).filter(Boolean).map(m => m!.id));
@@ -768,6 +780,13 @@ function AssignContent() {
                         >
                           {aiAssignLoading ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
                           {aiAssignLoading ? "AI가 배정 중..." : "AI 배정"}
+                        </button>
+                        <button
+                          onClick={startManualAssign}
+                          disabled={attendingIds.size === 0}
+                          className="w-full flex items-center justify-center gap-1.5 bg-white/5 hover:bg-white/10 border border-white/10 disabled:bg-gray-800 disabled:border-transparent disabled:text-gray-600 text-gray-200 py-3 rounded-lg font-bold text-sm transition-colors"
+                        >
+                          <Hand size={16} /> 직접 배정 (빈 자리에서 시작)
                         </button>
                         {aiAssignError && <p className="text-[11px] text-red-400 text-center">{aiAssignError}</p>}
                       </div>
