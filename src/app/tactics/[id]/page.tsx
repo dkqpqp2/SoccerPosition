@@ -9,6 +9,7 @@ import ScrimmageSelect from "@/components/ScrimmageSelect";
 import { assignmentToTokens } from "@/lib/assignmentImport";
 import AssignmentPicker from "@/components/tactics/AssignmentPicker";
 import TokenLabel from "@/components/tactics/TokenLabel";
+import KakaoShare from "@/components/KakaoShare";
 import PositionSelect from "@/components/PositionSelect";
 import { zonePosition, detectFormationName, isGoalkeeper } from "@/lib/tacticsZones";
 import { FORMATIONS, PositionSlot } from "@/lib/formations";
@@ -1093,6 +1094,13 @@ export default function TacticsBoardPage() {
             <Save size={15} /> {saving ? "저장 중..." : dirty ? "저장" : "저장됨"}
           </button>
         )}
+
+        {/* 게시된 전술판만 공유 링크가 열린다 (게시를 끄면 링크도 바로 막힘) */}
+        {published ? (
+          <KakaoShare path={`/share/tactics/${id}`} />
+        ) : editable ? (
+          <p className="text-[11px] text-gray-600 text-center">게시하면 카카오톡으로 공유할 수 있어요</p>
+        ) : null}
       </div>
 
       {showImport && (

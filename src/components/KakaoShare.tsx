@@ -4,18 +4,20 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 
 interface Props {
-  assignmentId: string;
-  sessionName: string;
-  formationName: string;
+  assignmentId?: string;
+  /** 공유할 경로 (예: /share/tactics/abc). 없으면 포지션 배정 공유 링크(/share/<assignmentId>) */
+  path?: string;
+  sessionName?: string;
+  formationName?: string;
   matchTitle?: string | null;
   matchDate?: string | null;
 }
 
-export default function KakaoShare({ assignmentId }: Props) {
+export default function KakaoShare({ assignmentId, path }: Props) {
   const [state, setState] = useState<"idle" | "copied">("idle");
 
   async function share() {
-    const url = `${window.location.origin}/share/${assignmentId}`;
+    const url = `${window.location.origin}${path ?? `/share/${assignmentId}`}`;
     const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
 
     // 모바일: 네이티브 공유 시트 (카카오톡 직접 선택 가능)
