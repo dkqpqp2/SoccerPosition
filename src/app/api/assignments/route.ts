@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getUserAndTeam, getUserRole, canManage, sanitizeResult, sanitizeBackups } from "@/lib/team";
+import { getUserAndTeam, getUserRole, canManage, sanitizeResult, sanitizeBackups, sanitizeAttendingMembersForTeam } from "@/lib/team";
 import { sortAssignmentsForImport, kstToday } from "@/lib/assignmentImport";
 
 export async function GET(req: NextRequest) {
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
 
   const { data, error } = await supabaseAdmin
     .from("position_assignments")
-    .insert({ user_id: userId, team_id: teamId, session_name: session_name.trim(), formation_name, formation_id, formation_slots, result: safeResult, backups: safeBackups, match_id, attending_members: attending_members ?? null })
+    .insert({ user_id: userId, team_id: teamId, session_name: session_name.trim(), formation_name, formation_id, formation_slots, result: safeResult, backups: safeBackups, match_id, attending_members: await sanitizeAttendingMembersForTeam(attending_members, teamId) })
     .select()
     .single();
 

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "./supabase";
+import { pickTeamAttendingMembers, type TeamMemberRow } from "./attendingMembers";
 
 export type TeamRole = "owner" | "manager" | "coach" | "president" | "member" | "treasurer";
 
@@ -179,4 +180,19 @@ export async function sanitizeResult(
     sanitized[slotId] = member && validIds.has(member.id) ? member : null;
   }
   return sanitized;
+}
+
+/** 참가 인원 목록을 이 팀 소속 선수만 남겨 저장 형태로 만든다 (id 기준으로 DB에서 다시 조회). */
+export async function sanitizeAttendingMembersForTeam(input: unknown, teamId: string) {
+  if (!Array.isArray(input)) return null;
+  const ids = input
+    .map(m => (m && typeof m === "object" ? (m as { id?: unknown }).id : undefined))
+    .filter((id): id is string => typeof id === "string");
+  if (ids.length === 0) return pickTeamAttendingMembers(input, []);
+  const { data } = await supabaseAdmin
+    .from("team_members")
+    .select("id, name, position_1st, position_2nd, jersey_number, is_mercenary, is_cafe_mercenary, referrer")
+    .eq("team_id", teamId)
+    .in("id", ids);
+  return pickTeamAttendingMembers(input, (data ?? []) as TeamMemberRow[]);
 }
