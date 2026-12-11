@@ -3,7 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Goal, Target, Footprints, BarChart3, Trophy, Pencil, Medal, type LucideIcon } from "lucide-react";
+import { Goal, Target, Footprints, BarChart3, Trophy, Pencil, Medal, Hand, type LucideIcon } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 
 interface PlayerStat {
@@ -14,6 +14,7 @@ interface PlayerStat {
   goals: number;
   assists: number;
   games_played: number;
+  gk_quarters?: number;
   total_matches: number;
   attendance_rate: number;
 }
@@ -33,7 +34,7 @@ interface ScrimmageLeaderboardEntry {
   assists: number;
 }
 
-type SortKey = "goals" | "assists" | "attendance_rate" | "name";
+type SortKey = "goals" | "assists" | "attendance_rate" | "gk_quarters" | "name";
 type MainTab = "stats" | "records" | "scrimmage";
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -43,6 +44,7 @@ const SORT_OPTIONS: { key: SortKey; icon: LucideIcon | null; label: string }[] =
   { key: "goals",           icon: Goal,       label: "골" },
   { key: "assists",         icon: Target,     label: "어시" },
   { key: "attendance_rate", icon: Footprints, label: "참석률" },
+  { key: "gk_quarters",     icon: Hand,       label: "GK" },
   { key: "name",            icon: null,       label: "가나다" },
 ];
 
@@ -119,7 +121,7 @@ export default function StatsPage() {
 
   /* ── 정렬 ── */
   const fullSorted = [...stats].sort((a, b) =>
-    sort === "name" ? a.name.localeCompare(b.name) : b[sort] - a[sort]
+    sort === "name" ? a.name.localeCompare(b.name) : (b[sort] ?? 0) - (a[sort] ?? 0)
   );
   const rankMap = Object.fromEntries(fullSorted.map((p, i) => [p.id, i + 1]));
 
@@ -141,6 +143,7 @@ export default function StatsPage() {
   return (
     <AppLayout title="팀 통계" helpContent={{ items: [
       { icon: "📊", title: "개인 통계", desc: "팀원별 경기 수·골·어시스트를 확인해요. 경기관리에서 입력한 기록이 자동으로 반영돼요." },
+      { icon: "🧤", title: "GK 쿼터", desc: "포지션 배정을 저장한 경기에서 골키퍼 자리에 선 쿼터 수예요. GK 탭을 누르면 많이 선 순서로 볼 수 있어요." },
       { icon: "🏆", title: "팀 전적", desc: "전체 승·무·패와 골득실, 상대팀별 전적을 확인할 수 있어요." },
       { icon: "✏️", title: "기록 수정", desc: "관리자는 수정 버튼으로 경기관리에 없는 경기의 추가 골·어시스트를 직접 입력할 수 있어요." },
       { icon: "📅", title: "연도 필터", desc: "상단 연도 선택으로 해당 연도 통계만 볼 수 있어요." },
@@ -537,6 +540,9 @@ function MyCard({ player, rank, sortKey, totalPlayers }: {
         <div className="flex items-center gap-1.5 shrink-0">
           <StatBadge icon={Goal}   value={player.goals}   unit="골"  active={sortKey === "goals"}   color="emerald" size="lg" />
           <StatBadge icon={Target} value={player.assists} unit="도움" active={sortKey === "assists"} color="sky"     size="lg" />
+          {((player.gk_quarters ?? 0) > 0 || sortKey === "gk_quarters") && (
+            <StatBadge icon={Hand} value={player.gk_quarters ?? 0} unit="쿼터" active={sortKey === "gk_quarters"} color="yellow" size="lg" />
+          )}
         </div>
       </div>
 
@@ -582,6 +588,7 @@ function PodiumCard({ player, rank, sortKey }: {
   const mainValue = sortKey === "goals"           ? `${player.goals}골`
                   : sortKey === "assists"         ? `${player.assists}도움`
                   : sortKey === "attendance_rate" ? `${rate}%`
+                  : sortKey === "gk_quarters"     ? `GK ${player.gk_quarters ?? 0}쿼터`
                   : "";
 
   const barColor = rate >= 80 ? "bg-emerald-500" : rate >= 50 ? "bg-amber-400" : "bg-red-500";
@@ -636,6 +643,9 @@ function CompactRow({ player, rank, sortKey }: {
       <div className="flex items-center gap-1.5 shrink-0">
         <StatBadge icon={Goal}   value={player.goals}   unit="골"  active={sortKey === "goals"}   color="emerald" size="sm" />
         <StatBadge icon={Target} value={player.assists} unit="도움" active={sortKey === "assists"} color="sky"     size="sm" />
+        {((player.gk_quarters ?? 0) > 0 || sortKey === "gk_quarters") && (
+          <StatBadge icon={Hand} value={player.gk_quarters ?? 0} unit="" active={sortKey === "gk_quarters"} color="yellow" size="sm" />
+        )}
       </div>
 
       {/* 참석률 */}
@@ -661,12 +671,13 @@ function CompactRow({ player, rank, sortKey }: {
 ═══════════════════════════════════════ */
 function StatBadge({ icon: Icon, value, unit, active, color, size = "sm" }: {
   icon: LucideIcon; value: number; unit: string;
-  active: boolean; color: "emerald" | "sky";
+  active: boolean; color: "emerald" | "sky" | "yellow";
   size?: "sm" | "lg";
 }) {
   const cls = {
     emerald: active ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : "bg-white/5 text-gray-500 border-white/5",
     sky:     active ? "bg-sky-500/20     text-sky-400     border-sky-500/30"     : "bg-white/5 text-gray-500 border-white/5",
+    yellow:  active ? "bg-yellow-400/20  text-yellow-300  border-yellow-400/40"  : "bg-white/5 text-yellow-500/70 border-white/5",
   }[color];
   return (
     <div className={`flex items-center gap-0.5 border rounded-lg font-bold ${cls} ${

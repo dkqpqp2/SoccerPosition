@@ -985,6 +985,7 @@ function AssignContent() {
           isMercenary: members.find(x => x.id === r.id)?.is_mercenary || false,
           states: r.states,
           played: r.played,
+          gk: r.gk,
           benched: r.benched,
         }));
         const total = savedAssignments.length;
@@ -1000,6 +1001,7 @@ function AssignContent() {
               <div className="px-6 pt-4 pb-2">
                 <p className="text-[11px] text-gray-500 mb-2 flex items-center gap-3 flex-wrap">
                   <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />출전</span>
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-yellow-400" />골키퍼</span>
                   <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-sky-500/20 border border-sky-500/40" />대기(엔트리에만 있음)</span>
                 </p>
                 <div className="flex items-center gap-2">
@@ -1023,6 +1025,8 @@ function AssignContent() {
                         <div className="flex gap-1.5 flex-wrap flex-1">
                           {p.states.map((state, i) => state === "play"
                             ? <span key={i} className="text-xs font-bold bg-emerald-500 text-black rounded px-1.5 py-0.5 min-w-[24px] text-center">{quarterLabels[i]}</span>
+                            : state === "gk"
+                              ? <span key={i} title="골키퍼로 뛰었어요" className="text-xs font-bold bg-yellow-400 text-black rounded px-1.5 py-0.5 min-w-[24px] text-center">{quarterLabels[i]}</span>
                             : state === "bench"
                               ? <span key={i} title="엔트리에는 있었지만 출전 명단에는 없었어요" className="text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40 rounded px-1.5 py-0.5 min-w-[24px] text-center">{quarterLabels[i]}</span>
                               : <span key={i} className="text-xs bg-white/5 text-gray-600 rounded px-1.5 py-0.5 min-w-[24px] text-center">{quarterLabels[i]}</span>
@@ -1030,6 +1034,7 @@ function AssignContent() {
                         </div>
                         <div className="shrink-0 text-right w-16">
                           <span className="text-xs font-bold text-white">{count}<span className="text-gray-600 font-normal">/{total}</span></span>
+                          {p.gk > 0 && <p className="text-[10px] text-yellow-400 leading-tight">GK {p.gk}</p>}
                           {p.benched > 0 && <p className="text-[10px] text-sky-400 leading-tight">대기 {p.benched}</p>}
                           <div className="mt-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
                             <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: pct === 100 ? "#10b981" : pct >= 50 ? "#facc15" : "#f87171" }} />
