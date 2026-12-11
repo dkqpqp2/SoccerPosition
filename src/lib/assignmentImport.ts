@@ -46,7 +46,7 @@ export function kstToday(now: Date = new Date()): string {
   return new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-export const MAX_IMPORT_LIST = 50;
+export const MAX_IMPORT_LIST = 100;
 
 interface SortableAssignment {
   created_at: string;
@@ -63,4 +63,35 @@ export function sortAssignmentsForImport<T extends SortableAssignment>(items: T[
   const upcoming = items.filter(x => x.matches && x.matches.match_date >= today).sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
   const rest = items.filter(x => !(x.matches && x.matches.match_date >= today)).sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
   return [...upcoming, ...rest].slice(0, MAX_IMPORT_LIST);
+}
+
+export interface GroupableAssignment {
+  id: string;
+  session_name: string;
+  match_id?: string | null;
+  matches?: { title: string | null; match_date: string } | null;
+}
+
+export interface AssignmentGroup<T> {
+  key: string; // 경기 id, 경기와 연결 안 된 독립 세션은 "none"
+  label: string; // 드롭다운에 보이는 이름: "날짜 · 경기 제목"
+  items: T[]; // 그 경기의 배정들 (1쿼터, 2쿼터… 숫자 순)
+}
+
+/** 목록을 경기(날짜)별로 묶는다. 묶음 순서는 처음 나온 순서를 따르고(목록이 이미 날짜순으로 정렬돼 있음), 묶음 안은 쿼터 번호 순 */
+export function groupAssignmentsByMatch<T extends GroupableAssignment>(items: T[]): AssignmentGroup<T>[] {
+  const groups: AssignmentGroup<T>[] = [];
+  for (const item of items) {
+    const key = item.match_id ?? "none";
+    let g = groups.find(x => x.key === key);
+    if (!g) {
+      const m = item.matches;
+      const label = item.match_id && m ? `${m.match_date} · ${m.title ?? "경기"}` : "독립 세션";
+      g = { key, label, items: [] };
+      groups.push(g);
+    }
+    g.items.push(item);
+  }
+  for (const g of groups) g.items.sort((a, b) => a.session_name.localeCompare(b.session_name, "ko", { numeric: true }));
+  return groups;
 }
