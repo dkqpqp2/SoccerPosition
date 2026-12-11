@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, PenTool, Check } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 import ScrimmageSelect from "@/components/ScrimmageSelect";
+import AssignmentPicker from "@/components/tactics/AssignmentPicker";
 import { FORMATIONS } from "@/lib/formations";
 import { assignmentToTokens, boardFormationName, type ImportableAssignment } from "@/lib/assignmentImport";
 import { TEMPLATES, TEMPLATE_CATEGORIES, STYLE_DISCLAIMER, instantiateTemplate, type TacticsTemplate } from "@/lib/tacticsTemplates";
@@ -12,6 +13,7 @@ import { TEMPLATES, TEMPLATE_CATEGORIES, STYLE_DISCLAIMER, instantiateTemplate, 
 interface AssignmentItem extends ImportableAssignment {
   id: string;
   session_name: string;
+  match_id?: string | null;
   matches?: { title: string; match_date: string } | null;
 }
 
@@ -202,23 +204,9 @@ export default function TacticsListPage() {
                 ) : assignList.length === 0 ? (
                   <p className="text-sm text-gray-600 text-center py-8">불러올 포지션 배정이 없어요</p>
                 ) : (
-                  <div className="space-y-1.5">
-                    {assignList.map(item => (
-                      <button
-                        key={item.id}
-                        onClick={() => createFromAssignment(item)}
-                        disabled={creating}
-                        className="w-full text-left bg-gray-800 hover:bg-gray-800/70 disabled:opacity-50 border border-white/5 rounded-xl px-3 py-2.5 transition-colors"
-                      >
-                        <p className="text-sm font-bold text-white">{item.matches?.title ?? "독립 세션"} · {item.session_name}</p>
-                        <p className="text-[11px] text-gray-500 mt-0.5">
-                          {item.formation_name}{item.matches?.match_date ? ` · ${item.matches.match_date}` : ""}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
+                  <AssignmentPicker items={assignList} onPick={createFromAssignment} busy={creating} actionLabel="이 배정으로 전술판 만들기" />
                 )}
-                <p className="text-[10px] text-gray-600 mt-3">고른 배정으로 전술판을 바로 만들어요. 이름은 만든 뒤에 바꿀 수 있어요.</p>
+                <p className="text-[10px] text-gray-600 mt-3">경기와 쿼터를 고르면 그 배정으로 전술판을 만들어요. 이름은 만든 뒤에 바꿀 수 있어요.</p>
               </div>
             )}
 

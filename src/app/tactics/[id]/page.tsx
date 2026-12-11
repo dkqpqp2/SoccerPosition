@@ -7,6 +7,7 @@ import AppLayout from "@/components/AppLayout";
 import { useAiConsent } from "@/components/AiConsent";
 import ScrimmageSelect from "@/components/ScrimmageSelect";
 import { assignmentToTokens } from "@/lib/assignmentImport";
+import AssignmentPicker from "@/components/tactics/AssignmentPicker";
 import PositionSelect from "@/components/PositionSelect";
 import { zonePosition, detectFormationName, isGoalkeeper } from "@/lib/tacticsZones";
 import { FORMATIONS, PositionSlot } from "@/lib/formations";
@@ -19,6 +20,7 @@ interface AssignmentSummary {
   session_name: string;
   formation_name: string;
   created_at: string;
+  match_id?: string | null;
   matches: { title: string | null; match_date: string } | null;
 }
 
@@ -1105,23 +1107,7 @@ export default function TacticsBoardPage() {
               ) : importList.length === 0 ? (
                 <p className="text-sm text-gray-600 text-center py-8">불러올 배정이 없어요</p>
               ) : (
-                <div className="space-y-1.5">
-                  {importList.map(item => (
-                    <button
-                      key={item.id}
-                      onClick={() => importAssignment(item.id)}
-                      disabled={importing}
-                      className="w-full text-left bg-gray-800 hover:bg-gray-800/70 disabled:opacity-50 border border-white/5 rounded-xl px-3 py-2.5 transition-colors"
-                    >
-                      <p className="text-sm font-bold text-white">
-                        {item.matches?.title ?? "독립 세션"} · {item.session_name}
-                      </p>
-                      <p className="text-[11px] text-gray-500 mt-0.5">
-                        {item.formation_name}{item.matches?.match_date ? ` · ${item.matches.match_date}` : ""}
-                      </p>
-                    </button>
-                  ))}
-                </div>
+                <AssignmentPicker items={importList} onPick={item => importAssignment(item.id)} busy={importing} actionLabel="불러오기" />
               )}
             </div>
           </div>
