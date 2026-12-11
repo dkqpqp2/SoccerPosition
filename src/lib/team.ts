@@ -57,6 +57,11 @@ export async function getUserRole(
   return (data?.role as TeamRole) ?? null;
 }
 
+/** 팀원 등번호 입력·수정 가능 여부 (팀장, 회장) */
+export function canEditJersey(role: TeamRole | null): boolean {
+  return role === "owner" || role === "president";
+}
+
 /** 포지션 배정 / 경기 생성·삭제 가능 여부 (관리자, 감독, 코치, 회장) */
 export function canManage(role: TeamRole | null): boolean {
   return role === "owner" || role === "manager" || role === "coach" || role === "president";

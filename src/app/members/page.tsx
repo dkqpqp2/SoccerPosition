@@ -70,6 +70,7 @@ export default function MembersPage() {
   const [evalReadable, setEvalReadable] = useState(false); // 일반 팀원도 장단점을 볼 수 있는 팀인지(서버가 허용하면 true)
   const showEvalTab = canManage || evalReadable;
   const isOwnerRole = userRole === "owner";
+  const canEditJersey = userRole === "owner" || userRole === "president"; // 등번호는 팀장·회장만 입력·수정
   const [showImport, setShowImport] = useState(false); // 다른 내 팀에서 팀원 가져오기(팀장만)
 
   // 계정 연결 모달
@@ -127,7 +128,7 @@ export default function MembersPage() {
     const { jersey_number: _jerseyInput, ...restForm } = form;
     const payload = {
       ...restForm,
-      ...(isOwnerRole && { jersey_number: _jerseyInput ? parseInt(_jerseyInput) : null }),
+      ...(canEditJersey && { jersey_number: _jerseyInput ? parseInt(_jerseyInput) : null }),
     };
     let res: Response;
     if (editId) {
@@ -424,7 +425,7 @@ export default function MembersPage() {
                 <label className="text-xs text-gray-500 mb-1 block">2순위 포지션</label>
                 <PositionSelect sport={sport} value={form.position_2nd} onChange={v => setForm({ ...form, position_2nd: v })} />
               </div>
-              {isOwnerRole ? (
+              {canEditJersey ? (
                 <div>
                   <label className="text-xs text-gray-500 mb-1 block">등번호</label>
                   <input type="number" value={form.jersey_number} onChange={e => setForm({ ...form, jersey_number: e.target.value })}
@@ -436,7 +437,7 @@ export default function MembersPage() {
                 <div>
                   <label className="text-xs text-gray-500 mb-1 block">등번호</label>
                   <div className="bg-gray-800/50 border border-white/5 rounded-xl px-4 py-3 text-sm text-gray-400">
-                    {form.jersey_number || "미설정"} <span className="text-xs text-gray-600">· 팀장만 수정 가능</span>
+                    {form.jersey_number || "미설정"} <span className="text-xs text-gray-600">· 팀장·회장만 수정 가능</span>
                   </div>
                 </div>
               )}
