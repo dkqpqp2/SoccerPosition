@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getUserAndTeam, getUserRole } from "@/lib/team";
+import { getUserAndTeam, getUserRole, isValidJerseyNumber, MAX_JERSEY_NUMBER } from "@/lib/team";
 import { isLoungeEnabled } from "@/lib/lounge";
 import { normalizeSport } from "@/lib/sports";
 
@@ -97,6 +97,10 @@ export async function PUT(req: NextRequest) {
   if (!teamId) return NextResponse.json({ error: "Team not found" }, { status: 404 });
 
   const { team_name, uniform_info, position_1st, position_2nd, display_name, birth_year, jersey_number } = await req.json();
+
+  if (jersey_number !== undefined && jersey_number !== null && !isValidJerseyNumber(jersey_number)) {
+    return NextResponse.json({ error: `등번호는 0~${MAX_JERSEY_NUMBER} 사이의 숫자로 입력해주세요` }, { status: 400 });
+  }
 
   // 등번호 중복 체크 — 현재 팀의 활성 팀원 중 다른 사람이 이미 쓰고 있으면 거부 (나간 팀원은 제외)
   if (jersey_number !== undefined && jersey_number !== null && userId) {

@@ -57,6 +57,14 @@ export async function getUserRole(
   return (data?.role as TeamRole) ?? null;
 }
 
+/** 등번호 최대값 (3자리) */
+export const MAX_JERSEY_NUMBER = 999;
+
+/** 등번호 값 검사: 0~999 사이의 정수만 (비우는 null은 호출하는 쪽에서 따로 허용) */
+export function isValidJerseyNumber(v: unknown): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_JERSEY_NUMBER;
+}
+
 /** 팀원 등번호 입력·수정 가능 여부 (팀장, 회장) */
 export function canEditJersey(role: TeamRole | null): boolean {
   return role === "owner" || role === "president";

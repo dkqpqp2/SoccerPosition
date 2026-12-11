@@ -466,7 +466,7 @@ export default function MyPage() {
                   onChange={e => setJerseyNumber(e.target.value)}
                   placeholder="예: 7"
                   min={0}
-                  max={99}
+                  max={999}
                   inputMode="numeric"
                   className="w-full bg-gray-800 border border-white/10 text-white rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-gray-600 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />

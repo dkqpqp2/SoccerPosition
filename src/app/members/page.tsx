@@ -429,7 +429,7 @@ export default function MembersPage() {
                 <div>
                   <label className="text-xs text-gray-500 mb-1 block">등번호</label>
                   <input type="number" value={form.jersey_number} onChange={e => setForm({ ...form, jersey_number: e.target.value })}
-                    min={0} max={99} inputMode="numeric"
+                    min={0} max={999} inputMode="numeric"
                     className="w-full bg-gray-800 border border-white/10 text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-gray-600 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     placeholder="예: 7" />
                 </div>

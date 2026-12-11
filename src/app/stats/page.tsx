@@ -637,7 +637,7 @@ function CompactRow({ player, rank, sortKey }: {
 
       {/* 이름 + 나 뱃지 */}
       <div className="flex items-center gap-1.5 flex-1 min-w-0">
-        <p className={`text-sm font-semibold truncate ${isMe ? "text-emerald-300" : "text-white"}`}><JerseyNo n={player.jersey_number} />{player.name}</p>
+        <p className={`text-sm font-semibold truncate ${isMe ? "text-emerald-300" : "text-white"}`}><JerseyNo n={player.jersey_number} reserve />{player.name}</p>
         {isMe && <span className="shrink-0 text-[10px] font-bold bg-emerald-500 text-black px-1.5 py-0.5 rounded-full">나</span>}
       </div>
 
@@ -671,14 +671,17 @@ function CompactRow({ player, rank, sortKey }: {
 /* ═══════════════════════════════════════
    등번호 칩 — 순위(그냥 숫자)와 헷갈리지 않게 테두리 있는 작은 칩으로 보여 준다
 ═══════════════════════════════════════ */
-function JerseyNo({ n, small = false }: { n?: number | null; small?: boolean }) {
-  if (n == null) return null;
+function JerseyNo({ n, small = false, reserve = false }: { n?: number | null; small?: boolean; reserve?: boolean }) {
+  // 폭은 3자리 숫자가 들어가는 크기로 고정 — 1자리든 3자리든 칩 크기가 같아서 이름 줄이 흔들리지 않는다
+  const box = small ? "w-[26px] h-4 text-[9px]" : "w-8 h-[18px] text-[10px]";
+  if (n == null) {
+    // 목록 줄에서는 번호가 없는 선수도 같은 자리를 비워 둬서 이름이 같은 위치에서 시작하게 함
+    return reserve ? <span aria-hidden="true" className={`inline-block align-middle mr-1.5 ${box.split(" ")[0]}`} /> : null;
+  }
   return (
     <span
       title={`등번호 ${n}번`}
-      className={`inline-flex items-center justify-center align-middle mr-1.5 rounded-md border border-sky-400/30 bg-sky-400/10 text-sky-300 font-bold tabular-nums ${
-        small ? "px-1 py-px text-[9px]" : "px-1.5 py-0.5 text-[10px]"
-      }`}
+      className={`inline-flex items-center justify-center align-middle mr-1.5 rounded-md border border-sky-400/30 bg-sky-400/10 text-sky-300 font-bold tabular-nums leading-none ${box}`}
     >
       {n}
     </span>
