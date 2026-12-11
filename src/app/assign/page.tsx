@@ -12,6 +12,7 @@ import {
 import { supabaseClient } from "@/lib/supabaseClient";
 import { FORMATIONS, Formation, PositionSlot, SOCCER_FORMATIONS, FUTSAL_FORMATIONS } from "@/lib/formations";
 import KakaoShare from "@/components/KakaoShare";
+import { quarterParticipation } from "@/lib/assignStats";
 import AppLayout from "@/components/AppLayout";
 import { useAiConsent } from "@/components/AiConsent";
 import PickerSelect, { type PickerOption } from "@/components/PickerSelect";
@@ -64,6 +65,7 @@ interface SavedAssignment {
   formation_slots: PositionSlot[];
   result: Record<string, Member | null>;
   backups?: Record<string, (Member | null)[]> | null; // 자리별 후보 [후보1, 후보2]
+  attending_members?: Member[] | null; // 그 쿼터의 엔트리(참가 인원). 없으면 null
   created_at: string;
 }
 
@@ -977,18 +979,14 @@ function AssignContent() {
 
       {/* 참여 현황 모달 */}
       {showStatsModal && (() => {
-        const memberQuarters: Record<string, { name: string; isMercenary: boolean; quarters: boolean[] }> = {};
-        savedAssignments.forEach((s, qIdx) => {
-          for (const member of Object.values(s.result)) {
-            if (!member) continue;
-            if (!memberQuarters[member.id]) {
-              const m = members.find(x => x.id === member.id);
-              memberQuarters[member.id] = { name: member.name, isMercenary: m?.is_mercenary || false, quarters: Array(savedAssignments.length).fill(false) };
-            }
-            memberQuarters[member.id].quarters[qIdx] = true;
-          }
-        });
-        const sorted = Object.values(memberQuarters).sort((a, b) => b.quarters.filter(Boolean).length - a.quarters.filter(Boolean).length);
+        // 출전(11명 안에 배정) 말고도, 엔트리에 있었지만 배정 안 된 대기 쿼터까지 같이 집계
+        const sorted = quarterParticipation(savedAssignments).map(r => ({
+          name: r.name,
+          isMercenary: members.find(x => x.id === r.id)?.is_mercenary || false,
+          states: r.states,
+          played: r.played,
+          benched: r.benched,
+        }));
         const total = savedAssignments.length;
         const quarterLabels = savedAssignments.map((s, i) => s.session_name.replace(/[^0-9]/g, "") || String(i + 1));
         return (
@@ -1000,6 +998,10 @@ function AssignContent() {
                 <button onClick={() => setShowStatsModal(false)} className="text-gray-500 hover:text-white text-xl font-bold">✕</button>
               </div>
               <div className="px-6 pt-4 pb-2">
+                <p className="text-[11px] text-gray-500 mb-2 flex items-center gap-3 flex-wrap">
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />출전</span>
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-sky-500/20 border border-sky-500/40" />대기(엔트리에만 있음)</span>
+                </p>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-gray-500 w-24 shrink-0">이름</span>
                   <div className="flex gap-1.5 flex-wrap">
@@ -1011,7 +1013,7 @@ function AssignContent() {
               <div className="overflow-y-auto flex-1 px-6 pb-6">
                 <div className="flex flex-col gap-1">
                   {sorted.map((p, idx) => {
-                    const count = p.quarters.filter(Boolean).length;
+                    const count = p.played;
                     const pct = Math.round((count / total) * 100);
                     return (
                       <div key={idx} className="flex items-center gap-2 py-2 border-b border-white/5 last:border-0">
@@ -1019,13 +1021,16 @@ function AssignContent() {
                           {p.name}{p.isMercenary && <Zap size={10} className="inline ml-0.5" />}
                         </span>
                         <div className="flex gap-1.5 flex-wrap flex-1">
-                          {p.quarters.map((played, i) => played
+                          {p.states.map((state, i) => state === "play"
                             ? <span key={i} className="text-xs font-bold bg-emerald-500 text-black rounded px-1.5 py-0.5 min-w-[24px] text-center">{quarterLabels[i]}</span>
-                            : <span key={i} className="text-xs bg-white/5 text-gray-600 rounded px-1.5 py-0.5 min-w-[24px] text-center">{quarterLabels[i]}</span>
+                            : state === "bench"
+                              ? <span key={i} title="엔트리에는 있었지만 출전 명단에는 없었어요" className="text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40 rounded px-1.5 py-0.5 min-w-[24px] text-center">{quarterLabels[i]}</span>
+                              : <span key={i} className="text-xs bg-white/5 text-gray-600 rounded px-1.5 py-0.5 min-w-[24px] text-center">{quarterLabels[i]}</span>
                           )}
                         </div>
                         <div className="shrink-0 text-right w-16">
                           <span className="text-xs font-bold text-white">{count}<span className="text-gray-600 font-normal">/{total}</span></span>
+                          {p.benched > 0 && <p className="text-[10px] text-sky-400 leading-tight">대기 {p.benched}</p>}
                           <div className="mt-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
                             <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: pct === 100 ? "#10b981" : pct >= 50 ? "#facc15" : "#f87171" }} />
                           </div>
