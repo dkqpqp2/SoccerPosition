@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam } from "@/lib/team";
+import { goalkeeperIds } from "@/lib/assignStats";
 
 /** GET /api/stats?year=2026 */
 export async function GET(req: NextRequest) {
@@ -57,6 +58,21 @@ export async function GET(req: NextRequest) {
 
     (attendanceData ?? []).forEach(a => {
       autoCountMap[a.member_id] = (autoCountMap[a.member_id] ?? 0) + 1;
+    });
+  }
+
+  // 골키퍼 쿼터 수: 경기에 연결된 저장 배정(쿼터)에서 골키퍼 자리에 선 횟수. 골·어시·참석은 경기 단위지만 골키퍼는 쿼터 단위로 센다
+  const gkQuartersMap: Record<string, number> = {};
+  if (matchIds.length > 0) {
+    const { data: quarters } = await supabaseAdmin
+      .from("position_assignments")
+      .select("result, formation_slots")
+      .eq("team_id", teamId)
+      .in("match_id", matchIds);
+    (quarters ?? []).forEach(q => {
+      goalkeeperIds({ result: q.result ?? {}, formation_slots: q.formation_slots }).forEach(id => {
+        gkQuartersMap[id] = (gkQuartersMap[id] ?? 0) + 1;
+      });
     });
   }
 
@@ -119,6 +135,7 @@ export async function GET(req: NextRequest) {
       goals:           autoGoals + extraGoals,
       assists:         autoAssists + extraAssists,
       games_played:    totalGames,
+      gk_quarters:     gkQuartersMap[m.id] ?? 0,
       auto_games:      autoGames,
       extra_games:     extraGames,
       total_matches:   totalMatchCount,
@@ -130,7 +147,7 @@ export async function GET(req: NextRequest) {
   // 나간(탈퇴 포함) 팀원은 올해 기록이 있을 때만 보여준다 — 팀 합계·순위는 유지하고, 기록 없는 빈 줄은 숨김
   return NextResponse.json(
     rows
-      .filter(r => r.left_at === null || r.goals > 0 || r.assists > 0 || r.games_played > 0)
+      .filter(r => r.left_at === null || r.goals > 0 || r.assists > 0 || r.games_played > 0 || r.gk_quarters > 0)
       .map(({ left_at, ...rest }) => { void left_at; return rest; })
   );
 }
