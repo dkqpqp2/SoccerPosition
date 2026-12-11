@@ -669,7 +669,7 @@ function CompactRow({ player, rank, sortKey }: {
 }
 
 /* ═══════════════════════════════════════
-   등번호 칩 — 순위(그냥 숫자)와 헷갈리지 않게 "#9" 모양의 작은 칩으로 보여 준다
+   등번호 칩 — 순위(그냥 숫자)와 헷갈리지 않게 테두리 있는 작은 칩으로 보여 준다
 ═══════════════════════════════════════ */
 function JerseyNo({ n, small = false }: { n?: number | null; small?: boolean }) {
   if (n == null) return null;
@@ -680,7 +680,7 @@ function JerseyNo({ n, small = false }: { n?: number | null; small?: boolean }) 
         small ? "px-1 py-px text-[9px]" : "px-1.5 py-0.5 text-[10px]"
       }`}
     >
-      #{n}
+      {n}
     </span>
   );
 }
