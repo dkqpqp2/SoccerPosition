@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { X, Zap } from "lucide-react";
+import PickerSelect from "@/components/PickerSelect";
 import { planQuarters, quarterPlayers, quarterProblems, togglePlay, MAX_PLAN_QUARTERS, type PlanOptions, type QuarterPlan } from "@/lib/quarterPlan";
 
 export interface PlanMember {
@@ -18,14 +19,12 @@ export interface PlanState {
   until: Record<string, number | null>;
 }
 
-const WEIGHT_CHOICES = [
-  { value: 1, label: "같게 (정규 1 : 용병 1)" },
-  { value: 1.5, label: "조금 우선 (정규 1.5 : 용병 1)" },
-  { value: 2, label: "많이 우선 (정규 2 : 용병 1)" },
-  { value: 3, label: "아주 많이 우선 (정규 3 : 용병 1)" },
+const WEIGHT_OPTIONS = [
+  { value: "1", label: "정규 1 : 용병 1", sub: "같게" },
+  { value: "1.5", label: "정규 1.5 : 용병 1", sub: "조금 우선" },
+  { value: "2", label: "정규 2 : 용병 1", sub: "많이 우선" },
+  { value: "3", label: "정규 3 : 용병 1", sub: "아주 많이 우선" },
 ];
-
-const selectCls = "bg-gray-800 border border-white/10 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500";
 
 export default function QuarterPlanModal({
   members,
@@ -71,15 +70,16 @@ export default function QuarterPlanModal({
         <span className={`text-sm font-medium flex-1 min-w-0 truncate ${merc ? "text-amber-300" : "text-white"}`}>
           {m.jersey_number != null && <span className="text-gray-500 font-normal mr-1">{m.jersey_number}</span>}{m.name}
         </span>
-        <select
-          value={until[m.id] ?? ""}
-          onChange={e => { setUntil(prev => ({ ...prev, [m.id]: e.target.value ? Number(e.target.value) : null })); touch(); }}
-          className={`${selectCls} w-[88px] shrink-0`}
-          aria-label={`${m.name} 참가 가능 쿼터`}
-        >
-          <option value="">끝까지</option>
-          {Array.from({ length: quarters - 1 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}쿼터까지</option>)}
-        </select>
+        <PickerSelect
+          className="w-[84px] shrink-0 min-h-[36px]! px-2 text-xs"
+          value={until[m.id] != null ? String(until[m.id]) : ""}
+          onChange={v => { setUntil(prev => ({ ...prev, [m.id]: v ? Number(v) : null })); touch(); }}
+          options={Array.from({ length: quarters - 1 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}쿼터까지` }))}
+          title={`${m.name} 참가 가능 쿼터`}
+          placeholder="끝까지"
+          clearLabel="끝까지 (제한 없음)"
+          ariaLabel={`${m.name} 참가 가능 쿼터`}
+        />
         {plan && (
           <>
             <div className="flex gap-1 shrink-0">
@@ -121,34 +121,42 @@ export default function QuarterPlanModal({
 
           <div className="overflow-y-auto themed-scroll px-4 py-4 flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-3">
-              <label className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1">
                 <span className="text-[11px] text-gray-500">쿼터 수</span>
-                <select
-                  value={quarters}
-                  onChange={e => {
-                    const n = Number(e.target.value);
+                <PickerSelect
+                  value={String(quarters)}
+                  onChange={v => {
+                    const n = Number(v);
                     setQuarters(n);
                     setMercenaryMin(m => Math.min(m, n));
-                    setUntil(prev => Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, v != null && v >= n ? null : v])));
+                    setUntil(prev => Object.fromEntries(Object.entries(prev).map(([k, u]) => [k, u != null && u >= n ? null : u])));
                     touch();
                   }}
-                  className={selectCls}
-                >
-                  {Array.from({ length: MAX_PLAN_QUARTERS - 1 }, (_, i) => i + 2).map(n => <option key={n} value={n}>{n}쿼터</option>)}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
+                  options={Array.from({ length: MAX_PLAN_QUARTERS - 1 }, (_, i) => ({ value: String(i + 2), label: `${i + 2}쿼터` }))}
+                  title="쿼터 수"
+                  placeholder="쿼터 수"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
                 <span className="text-[11px] text-gray-500">용병 최소 출전</span>
-                <select value={mercenaryMin} onChange={e => { setMercenaryMin(Number(e.target.value)); touch(); }} className={selectCls}>
-                  {Array.from({ length: quarters + 1 }, (_, i) => i).map(n => <option key={n} value={n}>{n === 0 ? "보장 안 함" : `${n}쿼터`}</option>)}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 col-span-2">
+                <PickerSelect
+                  value={String(mercenaryMin)}
+                  onChange={v => { setMercenaryMin(Number(v)); touch(); }}
+                  options={Array.from({ length: quarters + 1 }, (_, i) => ({ value: String(i), label: i === 0 ? "보장 안 함" : `${i}쿼터` }))}
+                  title="용병 최소 출전 쿼터"
+                  placeholder="용병 최소"
+                />
+              </div>
+              <div className="flex flex-col gap-1 col-span-2">
                 <span className="text-[11px] text-gray-500">정규 팀원 우선도 (가중치)</span>
-                <select value={regularWeight} onChange={e => { setRegularWeight(Number(e.target.value)); touch(); }} className={selectCls}>
-                  {WEIGHT_CHOICES.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
-                </select>
-              </label>
+                <PickerSelect
+                  value={String(regularWeight)}
+                  onChange={v => { setRegularWeight(Number(v)); touch(); }}
+                  options={WEIGHT_OPTIONS}
+                  title="정규 팀원 우선도"
+                  placeholder="우선도"
+                />
+              </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -156,7 +164,7 @@ export default function QuarterPlanModal({
               {plan && (
                 <div className="flex items-center gap-2 px-2 text-[10px] text-gray-600">
                   <span className="flex-1" />
-                  <span className="w-[88px] shrink-0" />
+                  <span className="w-[84px] shrink-0" />
                   <div className="flex gap-1 shrink-0">{Array.from({ length: quarters }, (_, q) => <span key={q} className={`${cw} text-center`}>{q + 1}Q</span>)}</div>
                   <span className="w-4 shrink-0" />
                 </div>
@@ -170,7 +178,7 @@ export default function QuarterPlanModal({
               {plan && (
                 <div className="flex items-center gap-2 px-2 pt-2 mt-1 border-t border-white/5 text-[11px]">
                   <span className="flex-1 text-gray-500">뛰는 인원</span>
-                  <span className="w-[88px] shrink-0" />
+                  <span className="w-[84px] shrink-0" />
                   <div className="flex gap-1 shrink-0">
                     {Array.from({ length: quarters }, (_, q) => {
                       const n = quarterPlayers(plan, q).length;
