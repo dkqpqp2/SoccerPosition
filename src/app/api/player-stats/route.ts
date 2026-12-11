@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole } from "@/lib/team";
+import { autoGoalkeeperQuarters } from "@/lib/gkStats";
+import { cleanExtraQuarters } from "@/lib/assignStats";
 
 /** GET /api/player-stats?year=2026 */
 export async function GET(req: NextRequest) {
@@ -82,16 +84,18 @@ export async function GET(req: NextRequest) {
   // 선수별 추가 골/어시 + 추가출전 (미등록 경기용)
   const { data: statsData } = await supabaseAdmin
     .from("player_stats")
-    .select("member_id, goals, assists, games_played")
+    .select("member_id, goals, assists, games_played, gk_quarters")
     .eq("team_id", teamId)
     .eq("year", year);
 
-  const statsMap: Record<string, { goals: number; assists: number; extra_games: number }> = {};
+  const statsMap: Record<string, { goals: number; assists: number; extra_games: number; extra_gk: number }> = {};
+  const autoGkMap = await autoGoalkeeperQuarters(teamId, matchIds);
   (statsData ?? []).forEach(s => {
     statsMap[s.member_id] = {
       goals:       s.goals,
       assists:     s.assists,
       extra_games: s.games_played,
+      extra_gk:    s.gk_quarters ?? 0,
     };
   });
 
@@ -118,6 +122,8 @@ export async function GET(req: NextRequest) {
         assists:        autoAssists + extraAssists,
         auto_games:     autoGames,
         extra_games:    extraGames,
+        auto_gk:        autoGkMap[m.id] ?? 0,
+        extra_gk:       statsMap[m.id]?.extra_gk ?? 0,
         games_played:   totalGames,
         attendance_rate: total > 0 ? Math.round((totalGames / total) * 100) : 0,
       };
@@ -143,7 +149,7 @@ export async function POST(req: NextRequest) {
   const { year, extra_matches, entries } = await req.json() as {
     year: number;
     extra_matches: number;
-    entries: { member_id: string; goals: number; assists: number; extra_games: number }[];
+    entries: { member_id: string; goals: number; assists: number; extra_games: number; extra_gk?: number }[];
   };
 
   if (!year || !Array.isArray(entries)) {
@@ -167,6 +173,15 @@ export async function POST(req: NextRequest) {
       .in("id", entries.map(e => e.member_id));
     const validIds = new Set((validMembers ?? []).map(m => m.id));
 
+    // extra_gk를 안 보낸 요청(예전 화면)은 기존 수동 입력값을 그대로 둔다
+    const { data: prevGk } = await supabaseAdmin
+      .from("player_stats")
+      .select("member_id, gk_quarters")
+      .eq("team_id", teamId)
+      .eq("year", year)
+      .in("member_id", entries.map(e => e.member_id));
+    const prevGkMap = Object.fromEntries((prevGk ?? []).map(p => [p.member_id, p.gk_quarters ?? 0]));
+
     const rows = entries
       .filter(e => validIds.has(e.member_id))
       .map(e => ({
@@ -176,6 +191,7 @@ export async function POST(req: NextRequest) {
         goals:        e.goals,
         assists:      e.assists,
         games_played: e.extra_games,  // extra_games → games_played 컬럼에 저장
+        gk_quarters:  e.extra_gk === undefined ? (prevGkMap[e.member_id] ?? 0) : cleanExtraQuarters(e.extra_gk),
         updated_at:   new Date().toISOString(),
       }));
     if (rows.length > 0) {

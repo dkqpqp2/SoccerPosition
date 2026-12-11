@@ -3,7 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Users, Lightbulb, Footprints, Plus, Goal, Target, Calendar, Save, Check } from "lucide-react";
+import { Users, Lightbulb, Footprints, Plus, Goal, Target, Calendar, Save, Check, Hand } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 
 interface Entry {
@@ -15,6 +15,8 @@ interface Entry {
   extra_assists: number;  // 미등록 경기 추가 어시 (수동 입력)
   auto_games:    number;  // match_attendees 자동 (읽기전용)
   extra_games:   number;  // 미등록 추가 출전 (수동 입력)
+  auto_gk:       number;  // 포지션 배정에서 자동 집계한 골키퍼 쿼터 (읽기전용)
+  extra_gk:      number;  // 앱 밖에서 한 골키퍼 쿼터 (수동 입력)
 }
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -60,7 +62,7 @@ export default function StatsManagePage() {
     setExtraMatches(data.extra_matches ?? 0);
     setEntries(
       (Array.isArray(data.members) ? data.members : []).map(
-        (d: { id?: string; member_id?: string; name: string; auto_goals: number; auto_assists: number; extra_goals: number; extra_assists: number; auto_games: number; extra_games: number }) => ({
+        (d: { id?: string; member_id?: string; name: string; auto_goals: number; auto_assists: number; extra_goals: number; extra_assists: number; auto_games: number; extra_games: number; auto_gk?: number; extra_gk?: number }) => ({
           member_id:     d.member_id ?? d.id ?? "",
           name:          d.name,
           auto_goals:    d.auto_goals    ?? 0,
@@ -69,6 +71,8 @@ export default function StatsManagePage() {
           extra_assists: d.extra_assists ?? 0,
           auto_games:    d.auto_games    ?? 0,
           extra_games:   d.extra_games   ?? 0,
+          auto_gk:       d.auto_gk       ?? 0,
+          extra_gk:      d.extra_gk      ?? 0,
         })
       )
     );
@@ -78,7 +82,7 @@ export default function StatsManagePage() {
   function switchYear(y: number) { setYear(y); fetchStats(y); }
   function shiftWindow(delta: number) { const nb = baseYear + delta; setBaseYear(nb); switchYear(nb); }
 
-  function updateEntry(memberId: string, field: "extra_goals" | "extra_assists" | "extra_games", delta: number) {
+  function updateEntry(memberId: string, field: "extra_goals" | "extra_assists" | "extra_games" | "extra_gk", delta: number) {
     setEntries(prev => prev.map(e =>
       e.member_id === memberId ? { ...e, [field]: Math.max(0, e[field] + delta) } : e
     ));
@@ -97,6 +101,7 @@ export default function StatsManagePage() {
           goals:       e.extra_goals,    // player_stats에는 추가분만 저장
           assists:     e.extra_assists,
           extra_games: e.extra_games,
+          extra_gk:    e.extra_gk,
         })),
       }),
     });
@@ -146,8 +151,8 @@ export default function StatsManagePage() {
             <div className="px-4 py-3 bg-emerald-500/5 border-b border-emerald-500/10 flex items-start gap-2">
               <Lightbulb size={14} strokeWidth={1.75} className="text-emerald-400 shrink-0 mt-0.5" />
               <p className="text-[11px] text-emerald-300/70 leading-relaxed">
-                <span className="font-bold text-emerald-400">골·어시는 경기관리에서 자동 집계</span>됩니다.
-                여기서는 앱에 등록되지 않은 경기의 추가 기록만 입력하세요.
+                <span className="font-bold text-emerald-400">골·어시는 경기관리, 골키퍼는 포지션 배정에서 자동 집계</span>됩니다.
+                여기서는 앱에 등록되지 않은 경기의 추가 기록만 입력하세요. 골키퍼는 쿼터 수로 넣어요.
               </p>
             </div>
 
@@ -214,6 +219,18 @@ export default function StatsManagePage() {
                       <span className="text-[10px] text-gray-600">추가</span>
                     )}
                   </div>
+
+                  {/* 골키퍼 쿼터: 자동(읽기전용) + 앱 밖에서 한 추가분(수동) */}
+                  <div className="col-span-full flex items-center justify-end gap-2 pt-1.5">
+                    <span className="flex items-center gap-1 text-[11px] text-yellow-400 font-semibold"><Hand size={11} strokeWidth={2} /> 골키퍼</span>
+                    {entry.auto_gk > 0 && <span className="text-[10px] text-yellow-500/60 font-semibold">자동 {entry.auto_gk}쿼터</span>}
+                    <Counter
+                      value={entry.extra_gk}
+                      onChange={d => updateEntry(entry.member_id, "extra_gk", d)}
+                      color="yellow"
+                    />
+                    <span className="text-[10px] text-gray-600 w-6">추가</span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -263,7 +280,7 @@ export default function StatsManagePage() {
             {/* 저장 버튼 */}
             <div className="px-4 py-4 border-t border-white/10">
               <p className="flex items-center justify-center gap-1.5 text-[11px] text-gray-600 mb-3 text-center">
-                <Lightbulb size={12} strokeWidth={1.75} /> 골·어시는 경기관리에서 자동 반영 · 미등록 경기 추가분과 추가출전만 저장돼요
+                <Lightbulb size={12} strokeWidth={1.75} /> 골·어시·골키퍼는 자동 반영 · 미등록 경기 추가분과 추가출전만 저장돼요
               </p>
               <button onClick={save} disabled={saving}
                 className="w-full flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black font-bold py-3 rounded-xl transition-colors">
@@ -287,13 +304,14 @@ export default function StatsManagePage() {
 function Counter({ value, onChange, color }: {
   value: number;
   onChange: (delta: number) => void;
-  color: "gray" | "emerald" | "sky" | "amber";
+  color: "gray" | "emerald" | "sky" | "amber" | "yellow";
 }) {
   const numColor = {
     gray:    value > 0 ? "text-white"       : "text-gray-700",
     emerald: value > 0 ? "text-emerald-400" : "text-gray-700",
     sky:     value > 0 ? "text-sky-400"     : "text-gray-700",
     amber:   value > 0 ? "text-amber-400"   : "text-gray-700",
+    yellow:  value > 0 ? "text-yellow-300"  : "text-gray-700",
   }[color];
 
   const plusCls = {
@@ -301,6 +319,7 @@ function Counter({ value, onChange, color }: {
     emerald: "bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400",
     sky:     "bg-sky-500/20 hover:bg-sky-500/30 text-sky-400",
     amber:   "bg-amber-500/20 hover:bg-amber-500/30 text-amber-400",
+    yellow:  "bg-yellow-400/20 hover:bg-yellow-400/30 text-yellow-300",
   }[color];
 
   return (
