@@ -10,6 +10,7 @@ import { assignmentToTokens } from "@/lib/assignmentImport";
 import AssignmentPicker from "@/components/tactics/AssignmentPicker";
 import TokenLabel from "@/components/tactics/TokenLabel";
 import KakaoShare from "@/components/KakaoShare";
+import TitleField from "@/components/tactics/TitleField";
 import PositionSelect from "@/components/PositionSelect";
 import { zonePosition, detectFormationName, isGoalkeeper } from "@/lib/tacticsZones";
 import { FORMATIONS, PositionSlot } from "@/lib/formations";
@@ -112,6 +113,9 @@ export default function TacticsBoardPage() {
   const [polishing, setPolishing] = useState(false);
   const [polishError, setPolishError] = useState("");
   const [polished, setPolished] = useState<string | null>(null);
+  const [suggestingTitle, setSuggestingTitle] = useState(false);
+  const [titleSuggestions, setTitleSuggestions] = useState<string[] | null>(null);
+  const [titleError, setTitleError] = useState("");
   const [oppFormationPick, setOppFormationPick] = useState("");
   const [customFormations, setCustomFormations] = useState<CustomFormation[]>([]);
   const [tokens, setTokens] = useState<Token[]>([]);
@@ -437,6 +441,38 @@ export default function TacticsBoardPage() {
     setDirty(true);
   }
 
+  // 제목을 AI가 제안한다 — 만들어 둔 전략과 적어 둔 제목을 보고 후보를 내주고, 고른 것은 제목 칸에 들어가서 계속 고칠 수 있다
+  async function suggestTitles() {
+    if (suggestingTitle) return;
+    if (!(await ensureAiConsent())) return;
+    setSuggestingTitle(true);
+    setTitleError("");
+    setTitleSuggestions(null);
+    try {
+      const res = await fetch(`/api/tactics/${id}/ai-title`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, description, formation_name: detectedFormation ?? formationName, press_level: pressLevel, tokens, arrows }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setTitleError(data.error ?? "AI 제목을 만들지 못했어요.");
+        return;
+      }
+      setTitleSuggestions(Array.isArray(data.titles) ? data.titles : null);
+    } catch {
+      setTitleError("AI 제목을 만들지 못했어요. 다시 시도해주세요.");
+    } finally {
+      setSuggestingTitle(false);
+    }
+  }
+
+  function pickSuggestedTitle(t: string) {
+    setTitle(t);
+    setDirty(true);
+    setTitleSuggestions(null);
+  }
+
   // 전술 설명을 AI로 다듬는다 — 바로 덮어쓰지 않고 미리보기로 보여 준 뒤 감독이 적용을 눌러야 바뀐다
   async function polishDescription() {
     if (description.trim().length < 5 || polishing) return;
@@ -612,10 +648,15 @@ export default function TacticsBoardPage() {
         </div>
 
         {editable && (
-          <input
-            value={title}
-            onChange={e => { setTitle(e.target.value); setDirty(true); }}
-            className="w-full bg-gray-800 border border-white/10 text-white rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          <TitleField
+            title={title}
+            onChange={v => { setTitle(v); setDirty(true); }}
+            onSuggest={suggestTitles}
+            suggesting={suggestingTitle}
+            suggestions={titleSuggestions}
+            error={titleError}
+            onPick={pickSuggestedTitle}
+            onCloseSuggestions={() => setTitleSuggestions(null)}
           />
         )}
 
