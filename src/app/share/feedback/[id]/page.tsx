@@ -4,6 +4,7 @@ import { buildShareMetadata, formatKoDate, getSharedListPreview, joinDescription
 import { notFound } from "next/navigation";
 import { Target, MapPin, FileText, Trophy, Coffee, Clapperboard, MessageCircle } from "lucide-react";
 import { ytThumb, ytEmbed, VIDEO_CATEGORIES } from "@/lib/youtube";
+import ShareSignupCta from "@/components/ShareSignupCta";
 
 interface MatchInfo {
   match_date: string;
@@ -226,6 +227,8 @@ export default async function ShareFeedbackPage({ params }: { params: Promise<{ 
             <p className="text-gray-600">아직 작성된 피드백이 없어요</p>
           </div>
         )}
+
+        <ShareSignupCta kind="feedback" />
 
         <p className="text-center text-xs text-gray-700 mt-4">
           {new Date(data.created_at).toLocaleString("ko-KR")} 공유됨
