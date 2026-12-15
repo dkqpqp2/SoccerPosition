@@ -5,6 +5,7 @@ import { getUserAndTeam, getUserRole, canFeedback } from "@/lib/team";
 import { positionsFor } from "@/lib/positions";
 import { effectiveSport } from "@/lib/sports";
 import { supabaseAdmin } from "@/lib/supabase";
+import { AI_DAILY_LIMIT, runWithTeamQuota } from "@/lib/aiQuota";
 import Anthropic from "@anthropic-ai/sdk";
 
 export async function POST(req: NextRequest) {
@@ -62,15 +63,22 @@ export async function POST(req: NextRequest) {
 recommended_positions는 최대 2개, 위에 제시된 코드만 사용하세요. JSON 외의 다른 텍스트나 마크다운 코드블록(\`\`\`)은 절대 포함하지 마세요.`;
 
   try {
-    const completion = await anthropic.messages.create({
-      model: "claude-haiku-4-5",
-      max_tokens: 600,
-      messages: [{ role: "user", content: prompt }],
+    // 한도를 먼저 차감하고, AI 호출이나 결과 해석이 실패하면 되돌린다
+    const outcome = await runWithTeamQuota(teamId, async () => {
+      const completion = await anthropic.messages.create({
+        model: "claude-haiku-4-5",
+        max_tokens: 600,
+        messages: [{ role: "user", content: prompt }],
+      });
+      const textBlock = completion.content.find((b): b is Anthropic.TextBlock => b.type === "text");
+      const raw = (textBlock?.text ?? "{}").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+      return JSON.parse(raw);
     });
-
-    const textBlock = completion.content.find((b): b is Anthropic.TextBlock => b.type === "text");
-    const raw = (textBlock?.text ?? "{}").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
-    const parsed = JSON.parse(raw);
+    if (outcome.status === "error") return NextResponse.json({ error: "요청을 처리하지 못했어요." }, { status: 500 });
+    if (outcome.status === "limit") {
+      return NextResponse.json({ error: `오늘 AI 사용 횟수를 다 썼어요 (하루 ${AI_DAILY_LIMIT}회). 내일 다시 시도해주세요.` }, { status: 429 });
+    }
+    const parsed = outcome.value;
 
     const validCodes = new Set(POSITIONS.map(p => p.value));
     const recommended = Array.isArray(parsed.recommended_positions)
