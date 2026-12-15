@@ -54,6 +54,43 @@ async function teamStats(teamId) {
   };
 }
 
+// 초대 퍼널: 팀장이 링크를 내보냄(share) → 받은 사람이 합류 화면을 엶(open) → 합류(join) / 이미 다른 팀이라 막힘(blocked).
+// share는 횟수, 나머지는 서로 다른 사람 수로 센다. 테이블이 아직 없으면 안내만 하고 넘어간다.
+async function inviteFunnel(onlyTeamId = null) {
+  let rows = [];
+  for (let from = 0; ; from += 1000) {
+    let q = db.from("invite_events").select("team_id,user_id,kind,created_at").range(from, from + 999);
+    if (onlyTeamId) q = q.eq("team_id", onlyTeamId);
+    const { data, error } = await q;
+    if (error) {
+      console.log(`\n## 초대 퍼널\n- 집계 못 함: ${error.message} (invite_events 테이블을 만들었는지 확인)`);
+      return;
+    }
+    rows = rows.concat(data);
+    if (data.length < 1000) break;
+  }
+  const summarize = list => {
+    const by = k => list.filter(r => r.kind === k);
+    const people = k => new Set(by(k).map(r => r.user_id)).size;
+    return { share: by("share").length, shareTeams: new Set(by("share").map(r => r.team_id)).size, open: people("open"), join: people("join"), blocked: people("blocked") };
+  };
+  const line = (label, s) => `- ${label}: 링크 공유 ${s.share}회(${s.shareTeams}팀) → 열어 본 사람 ${s.open}명 → 합류 ${s.join}명 / 이미 다른 팀이라 막힌 사람 ${s.blocked}명`;
+  console.log("\n## 초대 퍼널 (기록을 시작한 뒤부터의 숫자)");
+  if (rows.length === 0) { console.log("- 아직 기록이 없어요."); return; }
+  console.log(line("전체", summarize(rows)));
+  console.log(line("최근 30일", summarize(rows.filter(r => r.created_at >= since30))));
+  if (!onlyTeamId) {
+    const teamIds = [...new Set(rows.map(r => r.team_id))];
+    const { data: names } = await db.from("teams").select("id,name").in("id", teamIds);
+    const nameOf = Object.fromEntries((names ?? []).map(t => [t.id, t.name]));
+    console.log("팀id(앞8자리)  공유  열람  합류  막힘  팀이름");
+    for (const id of teamIds) {
+      const s = summarize(rows.filter(r => r.team_id === id));
+      console.log(`${id.slice(0, 8).padEnd(13)}  ${String(s.share).padStart(4)}  ${String(s.open).padStart(4)}  ${String(s.join).padStart(4)}  ${String(s.blocked).padStart(4)}   ${nameOf[id] ?? "-"}`);
+    }
+  }
+}
+
 console.log(`# SPM 운영 리포트 (${new Date().toISOString().slice(0, 10)} 기준, 최근 30일 = ${since30Date} 이후)\n`);
 
 if (teamArg) {
@@ -69,6 +106,7 @@ if (teamArg) {
     console.log(`- 포지션 배정: ${s.assigns}건 (최근 30일 ${s.assigns30}건)`);
     console.log(`- 전술판: ${s.tactics}개   경기 피드백: ${s.feedbacks}건   선수 평가: ${s.evals}건`);
     console.log(`- 회비: ${s.dueMonths}개월, 납부 기록 ${s.payments}건 (최근 30일 ${s.payments30}건), 지출 기록 ${s.expenses}건`);
+    await inviteFunnel(teamArg);
   }
 } else {
   const [users, teams, memberRows] = await Promise.all([
@@ -94,6 +132,7 @@ if (teamArg) {
   for (const r of rows) console.log(`${r.id.slice(0, 8).padEnd(13)}  ${String(r.members).padStart(4)}  ${String(r.matches).padStart(4)}  ${String(r.assigns).padStart(4)}  ${String(r.assigns30).padStart(9)}   ${r.name}`);
   console.log(`\n활동 있는 팀(경기 또는 배정 1건 이상): ${rows.filter(r => r.matches + r.assigns > 0).length}개 / 팀원이 있는 팀: ${rows.length}개`);
   console.log("→ 한 팀 상세: node .claude/skills/ops-report/scripts/ops-report.mjs --team <팀id 전체>");
+  await inviteFunnel();
 }
 
 console.log("\n※ 집계 숫자만 출력합니다. 사용자 수로 쓸 값은 '가입한 활성 팀원(용병 제외)'이며, 지인 테스트 계정이 일부 섞일 수 있어요.");

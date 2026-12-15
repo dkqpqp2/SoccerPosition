@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Rocket, Check, X } from "lucide-react";
 import { buildInviteShare, getOnboardingSteps, type OnboardingStep } from "@/lib/onboarding";
+import { reportInviteEvent } from "@/lib/inviteEventClient";
 
 const dismissKey = (teamId: string) => `spm_onboarding_dismissed_${teamId}`;
 
@@ -59,6 +60,7 @@ export default function OnboardingChecklist({
     if (typeof navigator.share === "function") {
       try {
         await navigator.share(share);
+        reportInviteEvent("share");
         return;
       } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") return; // 사용자가 공유 창을 닫은 것
@@ -67,10 +69,12 @@ export default function OnboardingChecklist({
     }
     try {
       await navigator.clipboard.writeText(share.url);
+      reportInviteEvent("share");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       window.prompt("이 링크를 복사해서 팀원에게 보내 주세요", share.url);
+      reportInviteEvent("share");
     }
   }
 

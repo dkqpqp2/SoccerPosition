@@ -16,6 +16,7 @@ import { isRoleFull } from "@/lib/roleLimits";
 import SportPicker from "@/components/SportPicker";
 import ImportMembersDialog from "@/components/members/ImportMembersDialog";
 import { SPORT_OPTIONS, type Sport } from "@/lib/sports";
+import { reportInviteEvent } from "@/lib/inviteEventClient";
 
 type TeamRole = "owner" | "manager" | "coach" | "president" | "member" | "treasurer";
 
@@ -432,6 +433,7 @@ export default function Dashboard() {
   function copyInviteLink() {
     const link = `${window.location.origin}/join?code=${team?.invite_code}`;
     navigator.clipboard.writeText(link);
+    reportInviteEvent("share");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
