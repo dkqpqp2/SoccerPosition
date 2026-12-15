@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "./supabase";
+import { runWithQuota } from "./aiQuotaGuard";
 
 // AI 기능의 팀당 하루 호출 제한 (전술판 AI와 같은 카운터 `increment_ai_usage`를 쓴다)
 // 운영팀 본인(우리 팀)은 비용 폭주 방지 제한에서 제외한다.
@@ -24,4 +25,9 @@ export async function reserveAiUsage(teamId: string): Promise<"ok" | "limit" | "
 /** AI 호출이 실패했을 때 차감을 되돌린다(최선 노력) */
 export async function releaseAiUsage(teamId: string): Promise<void> {
   await supabaseAdmin.rpc("decrement_ai_usage", { p_team_id: teamId, p_date: kstDateString() }).then(() => {}, () => {});
+}
+
+/** 팀 한도를 차감하고 run을 실행한다. run이 실패하면 차감을 되돌리고 오류를 다시 던진다. */
+export function runWithTeamQuota<T>(teamId: string, run: () => Promise<T>) {
+  return runWithQuota({ reserve: () => reserveAiUsage(teamId), release: () => releaseAiUsage(teamId) }, run);
 }

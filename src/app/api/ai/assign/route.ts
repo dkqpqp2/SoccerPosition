@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole, canManage } from "@/lib/team";
+import { AI_DAILY_LIMIT, runWithTeamQuota } from "@/lib/aiQuota";
 import Anthropic from "@anthropic-ai/sdk";
 
 interface SlotInput {
@@ -89,16 +90,23 @@ ${slotLines}
 }`;
 
   try {
-    const anthropic = new Anthropic({ apiKey });
-    const completion = await anthropic.messages.create({
-      model: "claude-haiku-4-5",
-      max_tokens: 1000,
-      messages: [{ role: "user", content: prompt }],
+    // 한도를 먼저 차감하고, AI 호출이나 결과 해석이 실패하면 되돌린다
+    const outcome = await runWithTeamQuota(teamId, async () => {
+      const anthropic = new Anthropic({ apiKey });
+      const completion = await anthropic.messages.create({
+        model: "claude-haiku-4-5",
+        max_tokens: 1000,
+        messages: [{ role: "user", content: prompt }],
+      });
+      const textBlock = completion.content.find((b): b is Anthropic.TextBlock => b.type === "text");
+      const raw = (textBlock?.text ?? "{}").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+      return JSON.parse(raw);
     });
-
-    const textBlock = completion.content.find((b): b is Anthropic.TextBlock => b.type === "text");
-    const raw = (textBlock?.text ?? "{}").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
-    const parsed = JSON.parse(raw);
+    if (outcome.status === "error") return NextResponse.json({ error: "요청을 처리하지 못했어요." }, { status: 500 });
+    if (outcome.status === "limit") {
+      return NextResponse.json({ error: `오늘 AI 사용 횟수를 다 썼어요 (하루 ${AI_DAILY_LIMIT}회). 내일 다시 시도해주세요.` }, { status: 429 });
+    }
+    const parsed = outcome.value;
 
     const validSlotIds = new Set(slots.map(s => s.id));
     const validMemberIds = new Set(members.map(m => m.id));
