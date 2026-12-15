@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserId } from "@/lib/team";
+import { recordInviteEvent } from "@/lib/inviteEventLog";
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
   const joinedTeams = (myTeamUsers ?? []).filter(tu => !ownedIds.has(tu.team_id as string));
 
   if (joinedTeams.length >= 1) {
+    await recordInviteEvent(team.id, userId, "blocked"); // 초대받았지만 이미 다른 팀 소속이라 막힌 경우
     return NextResponse.json(
       { error: "이미 다른 팀에 가입돼있어요. 먼저 그 팀을 나가야 해요." },
       { status: 400 }
@@ -145,5 +147,6 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  await recordInviteEvent(team.id, userId, "join");
   return NextResponse.json({ success: true, team_name: team.name });
 }

@@ -7,6 +7,7 @@ import { MessageCircle, CheckCircle2 } from "lucide-react";
 import SpmLogo from "@/components/SpmLogo";
 import AppleLoginButton from "@/components/AppleLoginButton";
 import { Capacitor } from "@capacitor/core";
+import { reportInviteEvent } from "@/lib/inviteEventClient";
 
 function JoinContent() {
   const { data: session, status } = useSession();
@@ -25,6 +26,11 @@ function JoinContent() {
     if (status === "unauthenticated" && codeFromUrl && Capacitor.getPlatform() !== "ios") {
       signIn("kakao", { callbackUrl: `/join?code=${codeFromUrl}` });
     }
+  }, [status, codeFromUrl]);
+
+  // 초대 링크로 로그인까지 마치고 합류 화면이 열린 것을 한 번 기록 (초대 퍼널 통계용)
+  useEffect(() => {
+    if (status === "authenticated" && codeFromUrl) reportInviteEvent("open", codeFromUrl);
   }, [status, codeFromUrl]);
 
   async function handleJoin(e: React.FormEvent) {
