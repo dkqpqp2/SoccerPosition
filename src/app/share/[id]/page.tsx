@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Target, Coffee } from "lucide-react";
 import { FORMATIONS, Formation, PositionSlot } from "@/lib/formations";
 import CaptureButton from "@/components/CaptureButton";
+import ShareSignupCta from "@/components/ShareSignupCta";
 
 interface Member {
   id: string;
@@ -339,6 +340,8 @@ export default function SharePage() {
 
         {/* 이미지 저장 버튼 (캡쳐에 포함 안 됨) */}
         <CaptureButton targetId="capture-area" filename={captureFilename} />
+
+        <ShareSignupCta kind="assign" />
 
       </div>
     </div>

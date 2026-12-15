@@ -4,6 +4,7 @@ import { buildShareMetadata, formatKoDate, getSharedListPreview, joinDescription
 import { notFound } from "next/navigation";
 import { Target, MapPin, Users, Zap, Coffee, ClipboardList } from "lucide-react";
 import CaptureButton from "@/components/CaptureButton";
+import ShareSignupCta from "@/components/ShareSignupCta";
 
 interface Member {
   id: string;
@@ -256,6 +257,8 @@ export default async function ShareAttendeesPage({ params }: { params: Promise<{
 
         {/* 캡쳐 버튼 (이미지에 포함 안 됨) */}
         <CaptureButton targetId="capture-area" />
+
+        <ShareSignupCta kind="attendees" />
       </div>
     </div>
   );

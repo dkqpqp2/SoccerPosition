@@ -6,6 +6,7 @@ import { Play, RotateCcw, PenTool } from "lucide-react";
 import TacticsPitch from "@/components/lounge/TacticsPitch";
 import { PITCH_ASPECT, PRESS_LABELS, type PublicBoard } from "@/lib/tacticsBoard";
 import { buildPlaybackSteps, playbackTotalMs, positionsAt, stepCaption, stepIndexAt, type PlaybackStep, type Positions } from "@/lib/tacticsPlayback";
+import ShareSignupCta from "@/components/ShareSignupCta";
 
 // 로그인 없이 보는 공유 전술판 (읽기 전용). 게시된 전술판만 열린다.
 export default function ShareTacticsPage() {
@@ -139,6 +140,8 @@ export default function ShareTacticsPage() {
             <p className="text-sm text-gray-200 whitespace-pre-wrap">{board.description}</p>
           </div>
         )}
+
+        <ShareSignupCta kind="tactics" />
 
         <p className="flex items-center justify-center gap-1 text-gray-700 text-xs pt-2 pb-2"><PenTool size={12} /> Sports Position Management</p>
       </div>

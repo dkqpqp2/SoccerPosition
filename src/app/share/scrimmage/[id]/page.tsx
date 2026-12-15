@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Swords } from "lucide-react";
 import { PositionSlot } from "@/lib/formations";
+import ShareSignupCta from "@/components/ShareSignupCta";
 
 interface Member {
   id: string;
@@ -134,7 +135,9 @@ export default function ScrimmageSharePage() {
           })}
         </div>
 
-        <p className="flex items-center justify-center gap-1 text-gray-700 text-xs mt-6 pb-2">
+        <div className="mt-6"><ShareSignupCta kind="scrimmage" /></div>
+
+        <p className="flex items-center justify-center gap-1 text-gray-700 text-xs mt-4 pb-2">
           <Swords size={12} /> Sports Position Management
         </p>
       </div>
