@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { radarValues, rankByPoints, type MonthlyBreakdown } from "@/lib/statsGraph";
+import { summarizeOpponents } from "@/lib/headToHead";
 import { HUD, MonthColumns } from "./HudCharts";
 import PlayerHudModal, { type HudPlayer } from "./PlayerHudModal";
 
@@ -13,12 +14,20 @@ export default function StatsGraphTab({
   players,
   monthly,
   year,
+  results,
+  resultsLoading,
 }: {
   players: HudPlayer[];
   monthly: MonthlyBreakdown;
   year: string;
+  results: { match_date: string; title: string | null; score_us: number | null; score_them: number | null }[];
+  resultsLoading: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
+  const [showAllOpp, setShowAllOpp] = useState(false);
+  const opponents = useMemo(() => summarizeOpponents(results, year), [results, year]);
+  const oppGames = opponents.reduce((s, o) => s + o.games, 0);
+  const oppMax = Math.max(1, ...opponents.map(o => o.games));
   const [openId, setOpenId] = useState<string | null>(null);
 
   const ranked = useMemo(() => rankByPoints(players), [players]);
@@ -137,6 +146,48 @@ export default function StatsGraphTab({
           <p className="mt-1 text-[10px] text-gray-600 break-keep">
             월별 그래프에는 경기관리에 기록된 {monthlyGoalSum}골만 담겨 있어요. 전체 {totalGoals}골 중 나머지 {extraGoals}골은 통계 화면에서 직접 입력한 기록이라 어느 달인지 알 수 없어요.
           </p>
+        )}
+      </div>
+
+      {/* ── 상대팀별 경기 ── */}
+      <div className={`${HUD.panel} p-3`}>
+        <p className="text-sm font-semibold text-gray-200">상대팀별 경기</p>
+        {resultsLoading ? (
+          <p className="text-center text-xs text-gray-600 py-6">불러오는 중</p>
+        ) : opponents.length === 0 ? (
+          <p className="text-center text-xs text-gray-600 py-6 break-keep">{year}년에 스코어가 입력된 경기가 없어요. 경기 결과를 입력하면 어느 팀과 많이 했는지 여기에 쌓여요.</p>
+        ) : (
+          <>
+            <p className="text-[11px] text-[#7fb3cc] mt-0.5 mb-2 break-keep">
+              {year}년 {oppGames}경기 · {opponents.length}팀
+              {opponents[0].games > 1 && ` · 가장 많이 만난 팀은 ${opponents[0].name} (${opponents[0].games}번)`}
+            </p>
+            <ul className="space-y-2.5">
+              {(showAllOpp ? opponents : opponents.slice(0, TOP_N)).map(o => {
+                const record = [o.win > 0 ? `${o.win}승` : "", o.draw > 0 ? `${o.draw}무` : "", o.loss > 0 ? `${o.loss}패` : ""].filter(Boolean).join(" ");
+                return (
+                  <li key={o.name} aria-label={`${o.name} ${o.games}경기${record ? `, ${record}` : ""}`}>
+                    <div className="flex items-baseline justify-between gap-2 mb-1">
+                      <span className="min-w-0 truncate text-sm text-gray-200">{o.name}</span>
+                      <span className="shrink-0 font-mono text-xs text-gray-300">
+                        <span className="text-white">{o.games}경기</span>
+                        {record && <span className="text-gray-500"> · {record}</span>}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/5">
+                      <div className="h-full rounded-full" style={{ width: `${(o.games / oppMax) * 100}%`, background: HUD.line }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {opponents.length > TOP_N && (
+              <button type="button" onClick={() => setShowAllOpp(v => !v)} className="mt-2 w-full text-xs text-cyan-300/80 hover:text-cyan-200 py-2">
+                {showAllOpp ? "접기" : `전체 ${opponents.length}팀 보기`}
+              </button>
+            )}
+            <p className="mt-1 text-[10px] text-gray-600">스코어가 입력된 경기만 세요. 팀 이름은 공백·대소문자·FC 표기가 달라도 같은 팀으로 묶어요.</p>
+          </>
         )}
       </div>
 

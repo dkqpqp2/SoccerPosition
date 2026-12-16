@@ -109,3 +109,43 @@ export function buildHeadToHead(args: {
     meetings: meetings.slice(0, MAX_MEETINGS),
   };
 }
+
+export interface OpponentSummary {
+  name: string;       // 가장 최근에 쓴 표기
+  games: number;
+  win: number;
+  draw: number;
+  loss: number;
+  last_date: string;
+}
+
+/** 한 해 동안 어느 상대와 몇 번 했는지. 표기가 달라도 같은 팀으로 묶고, 경기 많은 순 → 최근에 만난 순 → 이름 순. */
+export function summarizeOpponents(
+  results: { match_date: string; title: string | null; score_us?: number | null; score_them?: number | null }[],
+  year: string,
+): OpponentSummary[] {
+  const byKey = new Map<string, OpponentSummary>();
+  results
+    .filter(r => r.match_date.slice(0, 4) === year)
+    .sort((a, b) => a.match_date.localeCompare(b.match_date)) // 오래된 것부터 넣어 이름은 마지막(최근) 표기가 남게
+    .forEach(r => {
+      const opp = opponentOf(r.title);
+      if (!opp) return;
+      const key = sameOpponentKey(opp);
+      const cur = byKey.get(key) ?? { name: opp, games: 0, win: 0, draw: 0, loss: 0, last_date: r.match_date };
+      cur.name = opp;
+      cur.games++;
+      cur.last_date = r.match_date;
+      const us = r.score_us ?? null;
+      const them = r.score_them ?? null;
+      if (us !== null && them !== null) {
+        if (us > them) cur.win++;
+        else if (us < them) cur.loss++;
+        else cur.draw++;
+      }
+      byKey.set(key, cur);
+    });
+  return [...byKey.values()].sort(
+    (a, b) => b.games - a.games || b.last_date.localeCompare(a.last_date) || a.name.localeCompare(b.name, "ko"),
+  );
+}
