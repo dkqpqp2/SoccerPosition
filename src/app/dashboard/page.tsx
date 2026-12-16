@@ -64,6 +64,7 @@ interface Match {
   mercenary_count?: number;
   regular_member_count?: number;
   my_rsvp?: RsvpStatus | null;
+  rsvp_roster?: Record<RsvpStatus, string[]>;
 }
 
 interface Assignment {
@@ -123,6 +124,7 @@ export default function Dashboard() {
   const [switching, setSwitching] = useState(false);
 
   const [upcomingMatch, setUpcomingMatch] = useState<Match | null>(null);
+  const [rosterOpen, setRosterOpen] = useState<RsvpStatus | null>(null); // 참석/불참/미정 이름 명단을 펼친 칸
   const [rsvpSaving, setRsvpSaving] = useState(false);
   const [rsvpError, setRsvpError] = useState<string | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -372,7 +374,7 @@ export default function Dashboard() {
           const fresh = list.find(m => m.id === before.id);
           if (fresh) {
             setUpcomingMatch(cur => (cur && cur.id === before.id
-              ? { ...cur, rsvp_counts: fresh.rsvp_counts, mercenary_count: fresh.mercenary_count, regular_member_count: fresh.regular_member_count, my_rsvp: fresh.my_rsvp }
+              ? { ...cur, rsvp_counts: fresh.rsvp_counts, mercenary_count: fresh.mercenary_count, regular_member_count: fresh.regular_member_count, my_rsvp: fresh.my_rsvp, rsvp_roster: fresh.rsvp_roster }
               : cur));
           }
         }
@@ -388,6 +390,7 @@ export default function Dashboard() {
     setSwitching(true);
     // 이전 팀 데이터 즉시 초기화
     setUpcomingMatch(null);
+    setRosterOpen(null);
     setAssignments([]);
     setMatchStats(null);
     setRecentFeedbackMatch(null);
@@ -807,32 +810,60 @@ export default function Dashboard() {
               </div>
 
               {/* RSVP 출석 현황 */}
-              {isUpcoming && upcomingMatch.rsvp_counts && (
-                <div className="flex items-center gap-2.5 px-4 pb-3">
-                  <span className="flex items-center gap-1 text-xs font-semibold text-emerald-400 whitespace-nowrap">
-                    <Check size={13} /> 참석 {upcomingMatch.rsvp_counts.attending}
-                  </span>
-                  <span className="text-gray-700">·</span>
-                  <span className="flex items-center gap-1 text-xs font-semibold text-red-400 whitespace-nowrap">
-                    <X size={13} /> 불참 {upcomingMatch.rsvp_counts.absent}
-                  </span>
-                  <span className="text-gray-700">·</span>
-                  <span className="flex items-center gap-1 text-xs font-semibold text-gray-500 whitespace-nowrap">
-                    <HelpCircle size={13} /> 미정 {Math.max(
-                      upcomingMatch.rsvp_counts.maybe,
-                      (upcomingMatch.regular_member_count ?? 0) - upcomingMatch.rsvp_counts.attending - upcomingMatch.rsvp_counts.absent,
+              {isUpcoming && upcomingMatch.rsvp_counts && (() => {
+                const rc = upcomingMatch.rsvp_counts;
+                const maybeCount = Math.max(
+                  rc.maybe,
+                  (upcomingMatch.regular_member_count ?? 0) - rc.attending - rc.absent,
+                );
+                // 숫자를 누르면 그 칸의 이름 명단이 아래에 펼쳐진다
+                const CHIPS: { key: RsvpStatus; label: string; icon: LucideIcon; count: number; color: string; open: string }[] = [
+                  { key: "attending", label: "참석", icon: Check,      count: rc.attending, color: "text-emerald-400", open: "bg-emerald-500/10 border-emerald-500/30" },
+                  { key: "absent",    label: "불참", icon: X,          count: rc.absent,    color: "text-red-400",     open: "bg-red-500/10 border-red-500/30" },
+                  { key: "maybe",     label: "미정", icon: HelpCircle, count: maybeCount,   color: "text-gray-400",    open: "bg-white/10 border-white/20" },
+                ];
+                const openChip = CHIPS.find(c => c.key === rosterOpen) ?? null;
+                const names = openChip ? upcomingMatch.rsvp_roster?.[openChip.key] ?? [] : [];
+                return (
+                  <div className="px-4 pb-3">
+                    <div className="flex items-center gap-1.5">
+                      {CHIPS.map(({ key, label, icon: Icon, count, color, open }) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setRosterOpen(cur => (cur === key ? null : key))}
+                          aria-expanded={rosterOpen === key}
+                          className={`flex items-center gap-1 text-xs font-semibold whitespace-nowrap px-2 py-1 rounded-lg border transition-colors ${color} ${
+                            rosterOpen === key ? open : "border-transparent hover:bg-white/5"
+                          }`}
+                        >
+                          <Icon size={13} /> {label} {count}
+                        </button>
+                      ))}
+                      {(upcomingMatch.mercenary_count ?? 0) > 0 && (
+                        <span className="flex items-center gap-1 text-xs font-semibold text-amber-400 whitespace-nowrap px-2 py-1">
+                          <Zap size={13} /> 용병 {upcomingMatch.mercenary_count}
+                        </span>
+                      )}
+                    </div>
+                    {openChip && (
+                      <div className={`mt-2 rounded-xl border px-3 py-2.5 ${openChip.open}`}>
+                        {names.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {names.map((n, i) => (
+                              <span key={`${n}-${i}`} className="text-xs text-gray-200 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full">{n}</span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-gray-500">
+                            {openChip.key === "attending" ? "아직 참석하는 사람이 없어요" : openChip.key === "absent" ? "불참하는 사람이 없어요" : "미정인 사람이 없어요"}
+                          </p>
+                        )}
+                      </div>
                     )}
-                  </span>
-                  {(upcomingMatch.mercenary_count ?? 0) > 0 && (
-                    <>
-                      <span className="text-gray-700">·</span>
-                      <span className="flex items-center gap-1 text-xs font-semibold text-amber-400 whitespace-nowrap">
-                        <Zap size={13} /> 용병 {upcomingMatch.mercenary_count}
-                      </span>
-                    </>
-                  )}
-                </div>
-              )}
+                  </div>
+                );
+              })()}
 
               {/* 내 참석 여부 — 홈에서 바로 선택 */}
               {isUpcoming && (() => {

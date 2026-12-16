@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getUserAndTeam, getUserRole, canManage } from "@/lib/team";
+import { buildRsvpRoster } from "@/lib/rsvpRoster";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -77,7 +78,12 @@ export async function GET() {
     // 내 상태: 참가 인원에 들어가 있으면 참석, 아니면 내가 누른 값 (둘은 저장할 때 서로 맞춰진다)
     const myStatus = userId ? people.get(userId)?.status ?? null : null;
     const rsvpList = [...people.entries()].map(([key, p]) => ({ user_id: key, name: p.name, status: p.status }));
-    return { ...match, rsvp_counts: counts, regular_member_count: regularMemberCount, mercenary_count: mercenaryIds.size, my_rsvp: myStatus, rsvp_list: rsvpList };
+    // 홈에서 참석/불참/미정을 눌렀을 때 보여줄 이름 명단 (응답 안 한 정규 팀원은 미정)
+    const rsvpRoster = buildRsvpRoster(
+      [...people.entries()].map(([key, p]) => ({ key, name: p.name, status: p.status })),
+      teamMembers ?? [],
+    );
+    return { ...match, rsvp_counts: counts, regular_member_count: regularMemberCount, mercenary_count: mercenaryIds.size, my_rsvp: myStatus, rsvp_list: rsvpList, rsvp_roster: rsvpRoster };
   });
 
   return NextResponse.json(matches);
