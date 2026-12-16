@@ -2,11 +2,13 @@
 
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentType } from "react";
-import { BarChart3, Trophy, Pencil, Medal } from "lucide-react";
+import { BarChart3, Trophy, Pencil, Medal, Activity } from "lucide-react";
 import { GoalIcon, AssistIcon, AttendIcon, KeeperIcon, type StatIconProps } from "@/components/StatIcons";
 import AppLayout from "@/components/AppLayout";
+import StatsGraphTab from "@/components/stats/StatsGraphTab";
+import { buildMonthly, type MonthlyBreakdown } from "@/lib/statsGraph";
 
 interface PlayerStat {
   id: string;
@@ -37,7 +39,7 @@ interface ScrimmageLeaderboardEntry {
 }
 
 type SortKey = "goals" | "assists" | "attendance_rate" | "gk_quarters" | "name";
-type MainTab = "stats" | "records" | "scrimmage";
+type MainTab = "stats" | "graph" | "records" | "scrimmage";
 
 const CURRENT_YEAR = new Date().getFullYear();
 const PAGE_SIZE    = 10;
@@ -66,6 +68,8 @@ export default function StatsPage() {
   const [resLoading, setResLoading] = useState(false);
   const [scrimmageBoard, setScrimmageBoard] = useState<ScrimmageLeaderboardEntry[]>([]);
   const [scrimmageLoading, setScrimmageLoading] = useState(false);
+  const [monthly, setMonthly] = useState<MonthlyBreakdown | null>(null); // 그래프 탭용 월별 집계
+  const monthlyYearRef = useRef(String(CURRENT_YEAR)); // 연도를 빠르게 바꿀 때 늦게 온 응답이 덮어쓰지 않도록
 
   const windowYears = [baseYear, baseYear + 1, baseYear + 2].map(String);
 
@@ -73,6 +77,7 @@ export default function StatsPage() {
     if (status === "unauthenticated") router.push("/");
     if (status === "authenticated") {
       fetchStats(year);
+      fetchMonthly(year);
       fetchResults();
       fetch("/api/user/profile").then(r => r.json()).then(d => setUserRole(d.role ?? null));
     }
@@ -112,13 +117,29 @@ export default function StatsPage() {
     if (idx >= 0) setListPage(Math.floor(idx / PAGE_SIZE));
   }, [stats, sort]);
 
-  function switchYear(y: string) { setYear(y); fetchStats(y); }
+  // 월별 집계. 실패하면 빈 집계로 두어 그래프 탭이 계속 로딩 중으로 보이지 않게 한다
+  async function fetchMonthly(y: string) {
+    monthlyYearRef.current = y;
+    setMonthly(null);
+    let data: MonthlyBreakdown | null = null;
+    try {
+      const res = await fetch(`/api/stats/monthly?year=${y}`);
+      if (res.ok) data = await res.json();
+    } catch {
+      data = null;
+    }
+    if (monthlyYearRef.current !== y) return;
+    setMonthly(data ?? buildMonthly({ matches: [], stats: [], attendees: [] }));
+  }
+
+  function switchYear(y: string) { setYear(y); fetchStats(y); fetchMonthly(y); }
   function shiftWindow(delta: number) {
     const nb = baseYear + delta;
     setBaseYear(nb);
     const ny = String(nb);
     setYear(ny);
     fetchStats(ny);
+    fetchMonthly(ny);
   }
 
   /* ── 정렬 ── */
@@ -174,6 +195,10 @@ export default function StatsPage() {
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-bold transition-all ${mainTab === "stats" ? "bg-emerald-500 text-black shadow" : "text-gray-500 hover:text-white"}`}>
             <BarChart3 size={15} strokeWidth={2} /> 개인 통계
           </button>
+          <button onClick={() => setMainTab("graph")}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-bold transition-all ${mainTab === "graph" ? "bg-cyan-500 text-black shadow" : "text-gray-500 hover:text-white"}`}>
+            <Activity size={15} strokeWidth={2} /> 그래프
+          </button>
           <button onClick={() => setMainTab("records")}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-bold transition-all ${mainTab === "records" ? "bg-sky-500 text-white shadow" : "text-gray-500 hover:text-white"}`}>
             <Trophy size={15} strokeWidth={2} /> 팀 전적
@@ -183,6 +208,17 @@ export default function StatsPage() {
             <Medal size={15} strokeWidth={2} /> 내전 기록
           </button>
         </div>
+
+        {/* ── 그래프 탭 ── */}
+        {mainTab === "graph" && (
+          loading || monthly === null ? (
+            <div className="flex items-center justify-center py-20">
+              <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : (
+            <StatsGraphTab players={stats} monthly={monthly} year={year} />
+          )
+        )}
 
         {/* ── 팀 전적 탭 ── */}
         {mainTab === "records" && (
