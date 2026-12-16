@@ -216,7 +216,7 @@ export default function StatsPage() {
               <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
             </div>
           ) : (
-            <StatsGraphTab players={stats} monthly={monthly} year={year} />
+            <StatsGraphTab players={stats} monthly={monthly} year={year} results={results} resultsLoading={resLoading} />
           )
         )}
 
