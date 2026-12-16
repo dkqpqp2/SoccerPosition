@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
 import {
   Wallet, Home, Handshake, Users, Link2, Calendar, Check,
-  X, HelpCircle, Target, FileText, MessageCircle, User, Zap, Star,
+  X, HelpCircle, Target, FileText, MessageCircle, User, Zap, Star, Swords, ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
@@ -17,6 +17,7 @@ import SportPicker from "@/components/SportPicker";
 import ImportMembersDialog from "@/components/members/ImportMembersDialog";
 import { SPORT_OPTIONS, type Sport } from "@/lib/sports";
 import { reportInviteEvent } from "@/lib/inviteEventClient";
+import type { HeadToHead } from "@/lib/headToHead";
 
 type TeamRole = "owner" | "manager" | "coach" | "president" | "member" | "treasurer";
 
@@ -125,6 +126,8 @@ export default function Dashboard() {
 
   const [upcomingMatch, setUpcomingMatch] = useState<Match | null>(null);
   const [rosterOpen, setRosterOpen] = useState<RsvpStatus | null>(null); // 참석/불참/미정 이름 명단을 펼친 칸
+  const [h2h, setH2h] = useState<{ matchId: string; data: HeadToHead | null } | null>(null); // 지난 맞대결
+  const [h2hOpen, setH2hOpen] = useState(false);
   const [rsvpSaving, setRsvpSaving] = useState(false);
   const [rsvpError, setRsvpError] = useState<string | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -272,6 +275,18 @@ export default function Dashboard() {
     if (res.ok) setMyTeams(await res.json());
   }
 
+  // 같은 상대와의 지난 맞대결 (없으면 카드를 안 보여준다)
+  async function fetchHeadToHead(matchId: string) {
+    try {
+      const res = await fetch(`/api/matches/head-to-head?matchId=${encodeURIComponent(matchId)}`);
+      if (!res.ok) return;
+      const data: { head_to_head: HeadToHead | null } = await res.json();
+      setH2h({ matchId, data: data.head_to_head });
+    } catch {
+      // 맞대결 카드만 못 띄우는 것 — 무시
+    }
+  }
+
   async function fetchMatchData() {
     const res = await fetch("/api/matches");
     if (!res.ok) return;
@@ -302,6 +317,7 @@ export default function Dashboard() {
     setUpcomingMatch(upcoming);
     setActiveQuarter(0);
     updateTrackIdx(1);
+    fetchHeadToHead(upcoming.id); // 기다리지 않는다 — 실패해도 홈은 그대로
 
     const aRes = await fetch(`/api/assignments?matchId=${upcoming.id}`);
     if (aRes.ok) {
@@ -391,6 +407,8 @@ export default function Dashboard() {
     // 이전 팀 데이터 즉시 초기화
     setUpcomingMatch(null);
     setRosterOpen(null);
+    setH2h(null);
+    setH2hOpen(false);
     setAssignments([]);
     setMatchStats(null);
     setRecentFeedbackMatch(null);
@@ -861,6 +879,89 @@ export default function Dashboard() {
                         )}
                       </div>
                     )}
+                  </div>
+                );
+              })()}
+
+              {/* 지난 맞대결 — 같은 상대와 지난번에 누가 골·어시를 넣었는지 (참석할 마음이 들도록) */}
+              {isUpcoming && h2h && h2h.matchId === upcomingMatch.id && h2h.data && (() => {
+                const d = h2h.data;
+                const rec = [
+                  d.record.win > 0 ? `${d.record.win}승` : "",
+                  d.record.draw > 0 ? `${d.record.draw}무` : "",
+                  d.record.loss > 0 ? `${d.record.loss}패` : "",
+                ].filter(Boolean).join(" ");
+                const mine = [
+                  d.my_goals > 0 ? `${d.my_goals}골` : "",
+                  d.my_assists > 0 ? `${d.my_assists}어시` : "",
+                ].filter(Boolean).join(" ");
+                const fmtDate = (s: string) => {
+                  const [, mo, da] = s.split("-").map(Number);
+                  return `${mo}월 ${da}일`;
+                };
+                return (
+                  <div className="px-4 pb-3">
+                    <div className="rounded-xl border border-amber-500/20 bg-amber-500/5">
+                      <button
+                        type="button"
+                        onClick={() => setH2hOpen(o => !o)}
+                        aria-expanded={h2hOpen}
+                        className="w-full flex items-center gap-2 px-3 py-2.5 text-left"
+                      >
+                        <Swords size={15} className="text-amber-400 shrink-0" />
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-xs font-semibold text-gray-200 break-keep">
+                            {d.opponent}와 지난 맞대결 {d.total_meetings}번{rec ? ` · ${rec}` : ""}
+                          </span>
+                          {mine && (
+                            <span className="block text-[11px] font-semibold text-amber-400 mt-0.5 break-keep">
+                              내가 이 상대한테 {mine} 넣었어요
+                            </span>
+                          )}
+                        </span>
+                        <ChevronDown size={15} className={`text-gray-500 shrink-0 transition-transform ${h2hOpen ? "rotate-180" : ""}`} />
+                      </button>
+                      {h2hOpen && (
+                        <div className="px-3 pb-3 space-y-2.5 border-t border-amber-500/10 pt-2.5">
+                          {d.meetings.map(m => {
+                            const hasScore = m.score_us !== null && m.score_them !== null;
+                            const res = !hasScore ? null : m.score_us! > m.score_them! ? "승" : m.score_us! < m.score_them! ? "패" : "무";
+                            const resColor = res === "승" ? "text-emerald-400" : res === "패" ? "text-red-400" : "text-gray-400";
+                            return (
+                              <div key={m.match_id}>
+                                <p className="text-[11px] text-gray-500 mb-1">
+                                  {fmtDate(m.match_date)}
+                                  {hasScore && (
+                                    <span className={`ml-1.5 font-bold ${resColor}`}>{m.score_us}:{m.score_them} {res}</span>
+                                  )}
+                                </p>
+                                {m.scorers.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {m.scorers.map((s, i) => (
+                                      <span
+                                        key={`${s.name}-${i}`}
+                                        className={`text-xs px-2 py-0.5 rounded-full border ${
+                                          s.is_me
+                                            ? "text-amber-300 bg-amber-500/15 border-amber-500/30 font-semibold"
+                                            : "text-gray-200 bg-white/5 border-white/10"
+                                        }`}
+                                      >
+                                        {s.name} {[s.goals > 0 ? `${s.goals}골` : "", s.assists > 0 ? `${s.assists}어시` : ""].filter(Boolean).join(" ")}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <p className="text-xs text-gray-600">골·어시 기록이 없어요</p>
+                                )}
+                              </div>
+                            );
+                          })}
+                          {d.total_meetings > d.meetings.length && (
+                            <p className="text-[10px] text-gray-600">최근 {d.meetings.length}경기만 보여요</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })()}
