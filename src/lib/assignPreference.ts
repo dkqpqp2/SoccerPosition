@@ -96,3 +96,67 @@ export function fillOffPreference<M extends PrefMember>(
   }
   for (const s of rest2) take(s.id, () => true);
 }
+
+// ── 적합도 점수 ──
+// 선호(1지망 70 · 2지망 50 · 선호 외 같은 라인 30 · 선호 외 10 · 미입력 40) + 이 자리를 뛴 쿼터 수 × 10 (최대 +30), 최대 100.
+// 능력치가 아니라 "선호와 실제 출전 기록"으로만 계산한 점수다.
+const BASE_SCORE = { first: 70, second: 50, offSameLine: 30, off: 10, unset: 40 } as const;
+const PLAYS_BONUS_EACH = 10;
+const PLAYS_BONUS_MAX = 30;
+
+export interface FitScore {
+  score: number;
+  tier: PreferenceTier;
+  base: number;
+  bonus: number;
+  plays: number;
+  /** 화면에 그대로 보여 줄 근거. 예: "1지망 70 + 이 자리 2쿼터 +20" */
+  reason: string;
+}
+
+export function fitScore(
+  member: Pick<PrefMember, "position_1st" | "position_2nd">,
+  slotLabel: string,
+  playsAtSlot: number,
+): FitScore {
+  const tier = preferenceTier(member, slotLabel);
+  const line = positionGroup(slotLabel);
+  const sameLine = tier === "off" && line !== null
+    && (positionGroup(member.position_1st) === line || positionGroup(member.position_2nd) === line);
+  const base = tier === "first" ? BASE_SCORE.first
+    : tier === "second" ? BASE_SCORE.second
+    : tier === "unset" ? BASE_SCORE.unset
+    : sameLine ? BASE_SCORE.offSameLine : BASE_SCORE.off;
+  const plays = Number.isFinite(playsAtSlot) && playsAtSlot > 0 ? Math.floor(playsAtSlot) : 0;
+  const bonus = Math.min(PLAYS_BONUS_MAX, plays * PLAYS_BONUS_EACH);
+  const name = tier === "first" ? "1지망" : tier === "second" ? "2지망" : tier === "unset" ? "선호 미입력" : sameLine ? "선호 외(같은 라인)" : "선호 외";
+  const reason = plays > 0 ? `${name} ${base} + 이 자리 ${plays}쿼터 +${bonus}` : `${name} ${base}`;
+  return { score: Math.min(100, base + bonus), tier, base, bonus, plays, reason };
+}
+
+/** 저장된 배정들에서 선수별·자리(라벨)별로 몇 쿼터 뛰었는지. excludeId는 지금 보고 있는 쿼터라 뺀다 */
+export function buildPositionHistory(
+  rows: {
+    id: string;
+    formation_slots?: { id: string; label?: string }[] | null;
+    result?: Record<string, { id: string } | null> | null;
+  }[],
+  excludeId?: string | null,
+): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  for (const row of rows) {
+    if (excludeId && row.id === excludeId) continue;
+    const labelOf = new Map<string, string>();
+    for (const s of row.formation_slots ?? []) if (s?.id && s.label) labelOf.set(s.id, s.label);
+    const seen = new Set<string>(); // 한 쿼터에서 (선수, 자리 종류)는 한 번만
+    for (const [slotId, m] of Object.entries(row.result ?? {})) {
+      const label = labelOf.get(slotId);
+      if (!m?.id || !label) continue;
+      const key = `${m.id}\u0000${label}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      (out[m.id] ??= {})[label] = (out[m.id][label] ?? 0) + 1;
+    }
+  }
+  return out;
+}
