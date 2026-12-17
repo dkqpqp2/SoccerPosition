@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { radarValues, rankByPoints, type MonthlyBreakdown } from "@/lib/statsGraph";
 import { summarizeOpponents } from "@/lib/headToHead";
 import { HUD, MonthColumns } from "./HudCharts";
+import OpponentPanel from "./OpponentPanel";
 import PlayerHudModal, { type HudPlayer } from "./PlayerHudModal";
 
 const TOP_N = 8;
@@ -24,10 +25,7 @@ export default function StatsGraphTab({
   resultsLoading: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const [showAllOpp, setShowAllOpp] = useState(false);
   const opponents = useMemo(() => summarizeOpponents(results, year), [results, year]);
-  const oppGames = opponents.reduce((s, o) => s + o.games, 0);
-  const oppMax = Math.max(1, ...opponents.map(o => o.games));
   const [openId, setOpenId] = useState<string | null>(null);
 
   const ranked = useMemo(() => rankByPoints(players), [players]);
@@ -98,27 +96,38 @@ export default function StatsGraphTab({
         ) : (
           <>
             <ul className="space-y-1">
-              {visible.map((p, i) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenId(p.id)}
-                    className="w-full flex items-center gap-2 min-h-[40px] px-1 rounded-lg hover:bg-white/5 text-left"
-                    aria-label={`${p.name} 상세 보기. 골 ${p.goals}, 어시 ${p.assists}`}
-                  >
-                    <span className={`w-5 shrink-0 text-center font-mono text-xs ${i < 3 ? "text-amber-400" : "text-gray-500"}`}>{i + 1}</span>
-                    <span className={`w-[3.75rem] shrink-0 truncate text-sm ${p.is_me ? "text-amber-300 font-semibold" : "text-gray-200"}`}>{p.name}</span>
-                    <span className="flex-1 flex gap-0.5 h-3">
-                      {p.goals > 0 && <span className="h-full rounded-l-sm rounded-r-[3px]" style={{ width: `${(p.goals / maxPoints) * 100}%`, background: HUD.goal }} />}
-                      {p.assists > 0 && <span className="h-full rounded-sm" style={{ width: `${(p.assists / maxPoints) * 100}%`, background: HUD.assist }} />}
-                    </span>
-                    <span className="w-[4.75rem] shrink-0 whitespace-nowrap text-right font-mono text-xs text-gray-300">
-                      <span className="text-white">{p.goals + p.assists}</span>
-                      <span className="text-gray-500"> ({p.goals}+{p.assists})</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {visible.map((p, i) => {
+                const pts = p.goals + p.assists;
+                return (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenId(p.id)}
+                      className={`w-full flex items-center gap-2 min-h-[44px] px-1.5 rounded-lg text-left hover:bg-white/5 ${p.is_me ? "bg-amber-400/[0.06]" : ""}`}
+                      aria-label={`${p.name} 상세 보기. 골 ${p.goals}, 어시 ${p.assists}`}
+                    >
+                      <span
+                        className={`w-6 h-6 shrink-0 flex items-center justify-center rounded-md font-mono text-xs ${
+                          i === 0 ? "bg-amber-400/20 text-amber-300 border border-amber-400/40"
+                          : i < 3 ? "bg-white/[0.06] text-amber-200/90 border border-white/10"
+                          : "text-gray-500"
+                        }`}
+                      >{i + 1}</span>
+                      <span className="w-[3.75rem] shrink-0 truncate text-sm">
+                        <span className={p.is_me ? "text-amber-300 font-semibold" : "text-gray-100"}>{p.name}</span>
+                      </span>
+                      <span className="flex-1 flex gap-0.5 h-3 rounded-full bg-white/[0.04] overflow-hidden">
+                        {p.goals > 0 && <span className="h-full rounded-l-full rounded-r-[3px]" style={{ width: `${(p.goals / maxPoints) * 100}%`, background: HUD.goal }} />}
+                        {p.assists > 0 && <span className="h-full rounded-[3px]" style={{ width: `${(p.assists / maxPoints) * 100}%`, background: HUD.assist }} />}
+                      </span>
+                      <span className="w-[4.75rem] shrink-0 whitespace-nowrap text-right font-mono text-xs text-gray-300">
+                        <span className="text-white text-sm">{pts}</span>
+                        <span className="text-gray-500"> ({p.goals}+{p.assists})</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
             {ranked.length > TOP_N && (
               <button
@@ -149,47 +158,8 @@ export default function StatsGraphTab({
         )}
       </div>
 
-      {/* ── 상대팀별 경기 ── */}
-      <div className={`${HUD.panel} p-3`}>
-        <p className="text-sm font-semibold text-gray-200">상대팀별 경기</p>
-        {resultsLoading ? (
-          <p className="text-center text-xs text-gray-600 py-6">불러오는 중</p>
-        ) : opponents.length === 0 ? (
-          <p className="text-center text-xs text-gray-600 py-6 break-keep">{year}년에 스코어가 입력된 경기가 없어요. 경기 결과를 입력하면 어느 팀과 많이 했는지 여기에 쌓여요.</p>
-        ) : (
-          <>
-            <p className="text-[11px] text-[#7fb3cc] mt-0.5 mb-2 break-keep">
-              {year}년 {oppGames}경기 · {opponents.length}팀
-              {opponents[0].games > 1 && ` · 가장 많이 만난 팀은 ${opponents[0].name} (${opponents[0].games}번)`}
-            </p>
-            <ul className="space-y-2.5">
-              {(showAllOpp ? opponents : opponents.slice(0, TOP_N)).map(o => {
-                const record = [o.win > 0 ? `${o.win}승` : "", o.draw > 0 ? `${o.draw}무` : "", o.loss > 0 ? `${o.loss}패` : ""].filter(Boolean).join(" ");
-                return (
-                  <li key={o.name} aria-label={`${o.name} ${o.games}경기${record ? `, ${record}` : ""}`}>
-                    <div className="flex items-baseline justify-between gap-2 mb-1">
-                      <span className="min-w-0 truncate text-sm text-gray-200">{o.name}</span>
-                      <span className="shrink-0 font-mono text-xs text-gray-300">
-                        <span className="text-white">{o.games}경기</span>
-                        {record && <span className="text-gray-500"> · {record}</span>}
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-white/5">
-                      <div className="h-full rounded-full" style={{ width: `${(o.games / oppMax) * 100}%`, background: HUD.line }} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            {opponents.length > TOP_N && (
-              <button type="button" onClick={() => setShowAllOpp(v => !v)} className="mt-2 w-full text-xs text-cyan-300/80 hover:text-cyan-200 py-2">
-                {showAllOpp ? "접기" : `전체 ${opponents.length}팀 보기`}
-              </button>
-            )}
-            <p className="mt-1 text-[10px] text-gray-600">스코어가 입력된 경기만 세요. 팀 이름은 공백·대소문자·FC 표기가 달라도 같은 팀으로 묶어요.</p>
-          </>
-        )}
-      </div>
+      {/* ── 상대팀별 전적 + 골득실 ── */}
+      <OpponentPanel opponents={opponents} year={year} loading={resultsLoading} />
 
       {open && (
         <PlayerHudModal

@@ -116,7 +116,10 @@ export interface OpponentSummary {
   win: number;
   draw: number;
   loss: number;
+  gf: number;         // 득점 합계 (스코어가 입력된 경기만)
+  ga: number;         // 실점 합계
   last_date: string;
+  meetings: { date: string; us: number; them: number }[]; // 스코어가 입력된 경기, 오래된 순
 }
 
 /** 한 해 동안 어느 상대와 몇 번 했는지. 표기가 달라도 같은 팀으로 묶고, 경기 많은 순 → 최근에 만난 순 → 이름 순. */
@@ -132,7 +135,7 @@ export function summarizeOpponents(
       const opp = opponentOf(r.title);
       if (!opp) return;
       const key = sameOpponentKey(opp);
-      const cur = byKey.get(key) ?? { name: opp, games: 0, win: 0, draw: 0, loss: 0, last_date: r.match_date };
+      const cur = byKey.get(key) ?? { name: opp, games: 0, win: 0, draw: 0, loss: 0, gf: 0, ga: 0, last_date: r.match_date, meetings: [] };
       cur.name = opp;
       cur.games++;
       cur.last_date = r.match_date;
@@ -142,6 +145,9 @@ export function summarizeOpponents(
         if (us > them) cur.win++;
         else if (us < them) cur.loss++;
         else cur.draw++;
+        cur.gf += us;
+        cur.ga += them;
+        cur.meetings.push({ date: r.match_date, us, them });
       }
       byKey.set(key, cur);
     });
