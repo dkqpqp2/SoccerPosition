@@ -8,6 +8,9 @@ export const HUD = {
   goal: "#338ced",
   assist: "#e76624",
   line: "#38d0ff",       // HUD 포인트(레이더, 선택 강조)
+  win: "#34d399",        // 승·득점 우세 (앱 전체의 승 색 emerald와 같은 계열)
+  draw: "#8fa3b0",       // 무
+  loss: "#f87171",       // 패·실점 우세 (앱 전체의 패 색 red와 같은 계열)
   grid: "#14405a",       // 가는 보조선
   panel: "rounded-xl border border-cyan-400/15 bg-[#07121c]",
 } as const;
@@ -76,20 +79,33 @@ export function RadarChart({ values, name }: { values: number[]; name: string })
   return (
     <svg viewBox="0 0 260 240" width="100%" role="img" aria-label={`${name} 레이더: ${RADAR_LABELS.map((l, i) => `${l} ${Math.round(values[i] * 100)}`).join(", ")}`}>
       <title>{`${name} 레이더`}</title>
+      <defs>
+        <radialGradient id="radar-fill" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={HUD.line} stopOpacity="0.08" />
+          <stop offset="100%" stopColor={HUD.line} stopOpacity="0.38" />
+        </radialGradient>
+      </defs>
       {[0.25, 0.5, 0.75, 1].map(f => (
-        <polygon key={f} points={poly([f, f, f, f, f])} fill="none" stroke={HUD.grid} strokeWidth="1" />
+        <polygon key={f} points={poly([f, f, f, f, f])} fill={f === 1 ? "rgba(56,208,255,0.04)" : "none"} stroke={f === 1 ? "#1d5a7a" : HUD.grid} strokeWidth="1" />
       ))}
       {RADAR_LABELS.map((l, i) => {
         const [x, y] = pt(i, 1);
-        const [lx, ly] = pt(i, 1.2);
+        const [lx, ly] = pt(i, 1.28);
         return (
           <g key={l}>
             <line x1={cx} y1={cy} x2={x} y2={y} stroke={HUD.grid} strokeWidth="1" />
-            <text x={lx} y={ly + 4} textAnchor="middle" fontSize="12" fill="#7fb3cc">{l}</text>
+            <text x={lx} y={ly + 4} textAnchor="middle" fontSize="12" fill="#7fb3cc">
+              {l}
+              {/* 위쪽 꼭짓점은 한 줄, 나머지는 값을 아래 줄에 — 점과 글자가 겹치지 않게 */}
+              <tspan
+                {...(i === 0 ? { dx: 4 } : { x: lx, dy: 13 })}
+                fontSize="11" fill="#e6f6ff" fontFamily="ui-monospace, monospace"
+              >{Math.round(values[i] * 100)}</tspan>
+            </text>
           </g>
         );
       })}
-      <polygon points={poly(values)} fill={HUD.line} fillOpacity="0.18" stroke={HUD.line} strokeWidth="2" strokeLinejoin="round" />
+      <polygon points={poly(values)} fill="url(#radar-fill)" stroke={HUD.line} strokeWidth="2" strokeLinejoin="round" />
       {values.map((v, i) => {
         const [x, y] = pt(i, v);
         return <circle key={i} cx={x} cy={y} r="4" fill={HUD.line} stroke="#07121c" strokeWidth="2" />;

@@ -43,13 +43,7 @@ export default function PlayerHudModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const rows: { label: string; value: string }[] = [
-    { label: "골", value: String(player.goals) },
-    { label: "어시", value: String(player.assists) },
-    { label: "참석", value: `${player.games_played}/${player.total_matches}경기 · ${player.attendance_rate}%` },
-    { label: "GK 쿼터", value: String(player.gk_quarters ?? 0) },
-    { label: "공격 포인트 순위", value: rank ? `${rank}위 / ${rankedCount}명` : "기록 없음" },
-  ];
+  const attendPct = Math.max(0, Math.min(100, player.attendance_rate));
 
   return (
     <div
@@ -89,13 +83,43 @@ export default function PlayerHudModal({
           골·도움·GK는 팀 최고 기록 대비, 참석은 참석률, 꾸준함은 경기가 있던 달에 나온 비율이에요
         </p>
 
-        <div className="font-mono text-[13px] text-cyan-50/90 mb-4">
-          {rows.map((r, i) => (
-            <div key={r.label} className={`flex items-center justify-between py-1.5 ${i < rows.length - 1 ? "border-b border-cyan-400/10" : ""}`}>
-              <span className="text-[#7fb3cc]">{r.label}</span>
-              <span>{r.value}</span>
-            </div>
-          ))}
+        {/* 공격 포인트 순위 */}
+        <div className="flex items-center justify-between rounded-lg bg-white/[0.03] border border-cyan-400/10 px-3 py-2 mb-2">
+          <span className="text-[11px] text-[#7fb3cc]">공격 포인트 순위</span>
+          {rank ? (
+            <span className="font-mono text-sm text-white">
+              <span className={rank <= 3 ? "text-amber-300" : ""}>{rank}위</span>
+              <span className="text-gray-500"> / {rankedCount}명</span>
+            </span>
+          ) : (
+            <span className="font-mono text-sm text-gray-500">기록 없음</span>
+          )}
+        </div>
+
+        {/* 기록 타일 */}
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          <div className="rounded-lg bg-white/[0.03] border border-cyan-400/10 px-3 py-2" style={{ boxShadow: `inset 3px 0 0 ${HUD.goal}` }}>
+            <p className="text-[11px] text-[#7fb3cc]">골</p>
+            <p className="font-mono text-2xl text-white leading-tight">{player.goals}</p>
+          </div>
+          <div className="rounded-lg bg-white/[0.03] border border-cyan-400/10 px-3 py-2" style={{ boxShadow: `inset 3px 0 0 ${HUD.assist}` }}>
+            <p className="text-[11px] text-[#7fb3cc]">어시</p>
+            <p className="font-mono text-2xl text-white leading-tight">{player.assists}</p>
+          </div>
+          <div className="rounded-lg bg-white/[0.03] border border-cyan-400/10 px-3 py-2">
+            <p className="text-[11px] text-[#7fb3cc]">참석</p>
+            <p className="font-mono text-base text-white leading-tight">
+              {player.games_played}<span className="text-gray-500">/{player.total_matches}경기</span>
+              <span className="ml-1.5 text-cyan-300">{attendPct}%</span>
+            </p>
+            <span className="mt-1.5 block h-1.5 rounded-full bg-white/[0.06] overflow-hidden" aria-hidden="true">
+              <span className="block h-full rounded-full" style={{ width: `${attendPct}%`, background: HUD.line }} />
+            </span>
+          </div>
+          <div className="rounded-lg bg-white/[0.03] border border-cyan-400/10 px-3 py-2">
+            <p className="text-[11px] text-[#7fb3cc]">GK 쿼터</p>
+            <p className="font-mono text-2xl text-white leading-tight">{player.gk_quarters ?? 0}</p>
+          </div>
         </div>
 
         <div className="flex items-center justify-between mb-1">
