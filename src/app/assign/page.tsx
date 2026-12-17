@@ -18,6 +18,7 @@ import { useAiConsent } from "@/components/AiConsent";
 import PickerSelect, { type PickerOption } from "@/components/PickerSelect";
 import { normalizeBackups, setBackup, substituteBackup, backupSlotsOf, type BackupSlots } from "@/lib/assignBackups";
 import { quarterBench, quarterPool } from "@/lib/quarterPlan";
+import { fillOffPreference, preferenceTier, summarizePreference, type PreferenceTier } from "@/lib/assignPreference";
 import QuarterPlanModal, { type PlanState } from "@/components/assign/QuarterPlanModal";
 
 interface Member {
@@ -364,18 +365,6 @@ function AssignContent() {
     setAttendingIds(new Set(planBaseIds));
   }
 
-  /** 쿼터 배분 중에는 뛰는 사람 수 = 자리 수라서, 포지션 희망으로 못 채운 빈 자리에 남은 선수를 순서대로 채운다 */
-  function fillRemainingSlots(result: Record<string, Member | null>, slots: PositionSlot[], pool: Member[], skipSlotIds: Set<string>, reservedIds: Set<string>) {
-    const used = new Set(Object.values(result).filter(Boolean).map(m => m!.id));
-    const left = pool.filter(m => !used.has(m.id) && !reservedIds.has(m.id));
-    for (const slot of slots) {
-      if (result[slot.id] || skipSlotIds.has(slot.id)) continue;
-      const m = left.shift();
-      if (!m) break;
-      result[slot.id] = m;
-    }
-  }
-
   function toggleAttending(id: string) {
     setAttendingIds(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
   }
@@ -439,7 +428,8 @@ function AssignContent() {
       const wants = pool.filter(m => m.position_2nd === slot.label && !assignedMemberIds.has(m.id) && !conflictMemberIds.has(m.id));
       if (wants.length >= 1) { result[slot.id] = wants[0]; assignedMemberIds.add(wants[0].id); }
     }
-    if (quarterPlan) fillRemainingSlots(result, slots, pool, new Set(conflictList.flatMap(c => c.slotIds)), conflictMemberIds);
+    // 3순위: 선호 외 — 1·2지망으로 못 채운 자리는 같은 라인 선호자 → 선호 미지정 → 남은 사람 순으로 채운다 (쿼터 배분 중이면 GK 자리도)
+    fillOffPreference(result, slots, pool, new Set(conflictList.flatMap(c => c.slotIds)), conflictMemberIds, { fillGk: !!quarterPlan });
     setAssigned(result);
     setAiSummary(null);
     if (conflictList.length > 0) { setConflicts(conflictList); setStep("conflict"); } else { setStep("result"); }
@@ -505,7 +495,7 @@ function AssignContent() {
       const wants = playingMembers.filter(m => m.position_2nd === slot.label && !assignedMemberIds.has(m.id));
       if (wants.length > 0) { updated[slot.id] = wants[0]; assignedMemberIds.add(wants[0].id); }
     }
-    if (quarterPlan) fillRemainingSlots(updated, curFormation.slots, playingMembers, new Set(), new Set());
+    fillOffPreference(updated, curFormation.slots, playingMembers, new Set(), new Set(), { fillGk: !!quarterPlan });
     const seen = new Set<string>();
     for (const slotId of Object.keys(updated)) {
       const m = updated[slotId];
@@ -983,6 +973,30 @@ function AssignContent() {
                   </div>
                 )}
 
+                {(() => {
+                  // 지금 배정이 몇 지망으로 채워졌는지 (직접 고쳐도 바로 다시 센다)
+                  const pref = summarizePreference(formation.slots, assigned);
+                  if (pref.first + pref.second + pref.off + pref.unset === 0) return null;
+                  return (
+                    <div className="mb-3 bg-gray-900 border border-white/5 rounded-lg px-3 py-2.5">
+                      <div className="flex items-center justify-between gap-x-3 gap-y-1.5 flex-wrap">
+                        <p className="text-xs font-bold text-gray-400">선호 포지션 반영</p>
+                        <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                          <span className="flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded-full"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />1지망 {pref.first}</span>
+                          <span className="flex items-center gap-1 bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0.5 rounded-full"><span className="w-1.5 h-1.5 rounded-full bg-blue-400" />2지망 {pref.second}</span>
+                          <span className="flex items-center gap-1 bg-amber-500/10 text-amber-400 border border-amber-500/20 px-1.5 py-0.5 rounded-full"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" />선호 외 {pref.off}</span>
+                          {pref.unset > 0 && <span className="bg-white/5 text-gray-500 border border-white/10 px-1.5 py-0.5 rounded-full">선호 미입력 {pref.unset}</span>}
+                        </div>
+                      </div>
+                      {pref.offList.length > 0 && (
+                        <p className="mt-2 text-[11px] leading-relaxed text-amber-300/80 break-keep">
+                          선호 외 자리: {pref.offList.map(o => `${o.name} → ${o.label} (선호 ${o.prefs})`).join(", ")}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* 포메이션 변경 드롭다운 */}
                 {showFormationChange && (
                   <div className="mb-3">
@@ -994,7 +1008,7 @@ function AssignContent() {
                   </div>
                 )}
 
-                <FieldView formation={formation} assigned={assigned} backups={backupsView} onSlotClick={handleSlotClick} teamColor={teamColor} mercenaryIds={mercenaryIds} />
+                <FieldView formation={formation} assigned={assigned} backups={backupsView} onSlotClick={handleSlotClick} teamColor={teamColor} mercenaryIds={mercenaryIds} showPreference />
               </div>
 
               <div className="w-full lg:w-60 lg:shrink-0 flex flex-col gap-3 lg:sticky lg:top-20">
@@ -1609,10 +1623,18 @@ function getPositionStyle(label: string, member: Member | null, isMercenary: boo
   };
 }
 
-function FieldView({ formation, assigned, backups, preview = false, onSlotClick, mercenaryIds = new Set() }: {
+const PREF_DOT: Record<PreferenceTier, { color: string; label: string } | null> = {
+  first: { color: "#34d399", label: "1지망" },
+  second: { color: "#60a5fa", label: "2지망" },
+  off: { color: "#fbbf24", label: "선호 외" },
+  unset: null,
+};
+
+function FieldView({ formation, assigned, backups, preview = false, onSlotClick, mercenaryIds = new Set(), showPreference = false }: {
   formation: Formation;
   assigned: Record<string, Member | null>;
   backups?: BackupSlots<Member>; // 있으면 후보가 있는 자리에 +N 표시
+  showPreference?: boolean; // 있으면 선수 원 왼쪽 위에 1지망/2지망/선호 외 점 표시
   preview?: boolean;
   onSlotClick?: (slot: PositionSlot) => void;
   teamColor?: string;
@@ -1645,6 +1667,12 @@ function FieldView({ formation, assigned, backups, preview = false, onSlotClick,
             onClick={() => isClickable && onSlotClick(slot)}
           >
             <div className="relative">
+              {showPreference && member && (() => {
+                const dot = PREF_DOT[preferenceTier(member, slot.label)];
+                return dot ? (
+                  <span title={dot.label} className="absolute -top-1 -left-1 z-10 w-3 h-3 rounded-full border-2 border-gray-900" style={{ backgroundColor: dot.color }} />
+                ) : null;
+              })()}
               {member?.jersey_number != null && (
                 <span className="absolute -top-1 -right-1 z-10 w-4 h-4 rounded-full bg-gray-900 border border-white/30 text-white text-[8px] font-black flex items-center justify-center leading-none">
                   {member.jersey_number}
