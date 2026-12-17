@@ -18,6 +18,7 @@ import { useAiConsent } from "@/components/AiConsent";
 import PickerSelect, { type PickerOption } from "@/components/PickerSelect";
 import { normalizeBackups, setBackup, substituteBackup, backupSlotsOf, type BackupSlots } from "@/lib/assignBackups";
 import { quarterBench, quarterPool } from "@/lib/quarterPlan";
+import { fillOffPreference, fitScore, preferenceTier, summarizePreference, type PreferenceTier } from "@/lib/assignPreference";
 import QuarterPlanModal, { type PlanState } from "@/components/assign/QuarterPlanModal";
 
 interface Member {
@@ -120,6 +121,9 @@ function AssignContent() {
   const { ensureAccepted: ensureAiConsent, consentModal: aiConsentModal } = useAiConsent();
   const [aiAssignError, setAiAssignError] = useState("");
   const [aiSummary, setAiSummary] = useState<string | null>(null);
+  // 선수별·자리별로 지금까지 뛴 쿼터 수 (적합도 점수의 "이 자리 경험"). 지금 보고 있는 저장본은 뺀다
+  const [positionHistory, setPositionHistory] = useState<Record<string, Record<string, number>>>({});
+  const [showFitDetail, setShowFitDetail] = useState(false);
   const [otherEditors, setOtherEditors] = useState<string[]>([]);
   const [conflictAlert, setConflictAlert] = useState<string[] | null>(null);
   const sessionIdRef = useRef(Math.random().toString(36).slice(2));
@@ -138,6 +142,17 @@ function AssignContent() {
       fetchUserRole();
     }
   }, [status]);
+
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    let cancelled = false;
+    const qs = loadedAssignmentId ? `?exclude=${encodeURIComponent(loadedAssignmentId)}` : "";
+    fetch(`/api/assignments/position-history${qs}`)
+      .then(r => (r.ok ? r.json() : {}))
+      .then((d: Record<string, Record<string, number>> | null) => { if (!cancelled) setPositionHistory(d && typeof d === "object" ? d : {}); })
+      .catch(() => { if (!cancelled) setPositionHistory({}); });
+    return () => { cancelled = true; };
+  }, [status, loadedAssignmentId]);
 
   async function fetchSavedAssignments() {
     const url = matchId ? `/api/assignments?matchId=${matchId}` : "/api/assignments";
@@ -364,18 +379,6 @@ function AssignContent() {
     setAttendingIds(new Set(planBaseIds));
   }
 
-  /** 쿼터 배분 중에는 뛰는 사람 수 = 자리 수라서, 포지션 희망으로 못 채운 빈 자리에 남은 선수를 순서대로 채운다 */
-  function fillRemainingSlots(result: Record<string, Member | null>, slots: PositionSlot[], pool: Member[], skipSlotIds: Set<string>, reservedIds: Set<string>) {
-    const used = new Set(Object.values(result).filter(Boolean).map(m => m!.id));
-    const left = pool.filter(m => !used.has(m.id) && !reservedIds.has(m.id));
-    for (const slot of slots) {
-      if (result[slot.id] || skipSlotIds.has(slot.id)) continue;
-      const m = left.shift();
-      if (!m) break;
-      result[slot.id] = m;
-    }
-  }
-
   function toggleAttending(id: string) {
     setAttendingIds(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
   }
@@ -439,7 +442,8 @@ function AssignContent() {
       const wants = pool.filter(m => m.position_2nd === slot.label && !assignedMemberIds.has(m.id) && !conflictMemberIds.has(m.id));
       if (wants.length >= 1) { result[slot.id] = wants[0]; assignedMemberIds.add(wants[0].id); }
     }
-    if (quarterPlan) fillRemainingSlots(result, slots, pool, new Set(conflictList.flatMap(c => c.slotIds)), conflictMemberIds);
+    // 3순위: 선호 외 — 1·2지망으로 못 채운 자리는 같은 라인 선호자 → 선호 미지정 → 남은 사람 순으로 채운다 (쿼터 배분 중이면 GK 자리도)
+    fillOffPreference(result, slots, pool, new Set(conflictList.flatMap(c => c.slotIds)), conflictMemberIds, { fillGk: !!quarterPlan });
     setAssigned(result);
     setAiSummary(null);
     if (conflictList.length > 0) { setConflicts(conflictList); setStep("conflict"); } else { setStep("result"); }
@@ -505,7 +509,7 @@ function AssignContent() {
       const wants = playingMembers.filter(m => m.position_2nd === slot.label && !assignedMemberIds.has(m.id));
       if (wants.length > 0) { updated[slot.id] = wants[0]; assignedMemberIds.add(wants[0].id); }
     }
-    if (quarterPlan) fillRemainingSlots(updated, curFormation.slots, playingMembers, new Set(), new Set());
+    fillOffPreference(updated, curFormation.slots, playingMembers, new Set(), new Set(), { fillGk: !!quarterPlan });
     const seen = new Set<string>();
     for (const slotId of Object.keys(updated)) {
       const m = updated[slotId];
@@ -604,6 +608,14 @@ function AssignContent() {
   }
 
   const mercenaryIds = new Set(members.filter(m => m.is_mercenary).map(m => m.id));
+
+  // 자리별 적합도 (선호 + 이 자리를 뛴 경험). 직접 고쳐도 바로 다시 계산한다
+  const fits = formation.slots.flatMap(slot => {
+    const m = assigned[slot.id];
+    return m ? [{ slot, member: m, fit: fitScore(m, slot.label, positionHistory[m.id]?.[slot.label] ?? 0) }] : [];
+  });
+  const fitBySlot: Record<string, number> = Object.fromEntries(fits.map(x => [x.slot.id, x.fit.score]));
+  const fitAvg = fits.length > 0 ? Math.round(fits.reduce((s, x) => s + x.fit.score, 0) / fits.length) : null;
 
   return (
     <AppLayout title={matchInfo ? `포지션 배정 · ${new Date(matchInfo.match_date).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}` : "포지션 배정"} helpContent={{ items: [
@@ -983,6 +995,48 @@ function AssignContent() {
                   </div>
                 )}
 
+                {(() => {
+                  // 지금 배정이 몇 지망으로 채워졌는지 (직접 고쳐도 바로 다시 센다)
+                  const pref = summarizePreference(formation.slots, assigned);
+                  if (pref.first + pref.second + pref.off + pref.unset === 0) return null;
+                  return (
+                    <div className="mb-3 bg-gray-900 border border-white/5 rounded-lg px-3 py-2.5">
+                      <div className="flex items-center justify-between gap-x-3 gap-y-1.5 flex-wrap">
+                        <p className="text-xs font-bold text-gray-400">선호 포지션 반영</p>
+                        <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                          <span className="flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded-full"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />1지망 {pref.first}</span>
+                          <span className="flex items-center gap-1 bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0.5 rounded-full"><span className="w-1.5 h-1.5 rounded-full bg-blue-400" />2지망 {pref.second}</span>
+                          <span className="flex items-center gap-1 bg-amber-500/10 text-amber-400 border border-amber-500/20 px-1.5 py-0.5 rounded-full"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" />선호 외 {pref.off}</span>
+                          {pref.unset > 0 && <span className="bg-white/5 text-gray-500 border border-white/10 px-1.5 py-0.5 rounded-full">선호 미입력 {pref.unset}</span>}
+                        </div>
+                      </div>
+                      {pref.offList.length > 0 && (
+                        <p className="mt-2 text-[11px] leading-relaxed text-amber-300/80 break-keep">
+                          선호 외 자리: {pref.offList.map(o => `${o.name} → ${o.label} (선호 ${o.prefs})`).join(", ")}
+                        </p>
+                      )}
+                      {fitAvg !== null && (
+                        <>
+                          <div className="mt-2 flex items-center justify-between gap-2">
+                            <p className="text-[11px] text-gray-500 break-keep">평균 적합도 <span className="font-mono text-sm text-gray-100">{fitAvg}</span> · 선호와 이 자리 경험으로 계산</p>
+                            <button type="button" onClick={() => setShowFitDetail(v => !v)} className="shrink-0 text-[11px] text-emerald-400 hover:text-emerald-300 py-1">{showFitDetail ? "접기" : "근거 보기"}</button>
+                          </div>
+                          {showFitDetail && (
+                            <ul className="mt-1 divide-y divide-white/5">
+                              {[...fits].sort((a, b) => a.fit.score - b.fit.score).map(({ slot, member, fit }) => (
+                                <li key={slot.id} className="flex items-baseline justify-between gap-2 py-1.5 text-[11px]">
+                                  <span className="min-w-0 text-gray-300"><span className="font-semibold">{member.name}</span> <span className="text-gray-500">{slot.label}</span></span>
+                                  <span className="shrink-0 text-right text-gray-500"><span className="font-mono text-gray-100">{fit.score}</span> · {fit.reason}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* 포메이션 변경 드롭다운 */}
                 {showFormationChange && (
                   <div className="mb-3">
@@ -994,7 +1048,7 @@ function AssignContent() {
                   </div>
                 )}
 
-                <FieldView formation={formation} assigned={assigned} backups={backupsView} onSlotClick={handleSlotClick} teamColor={teamColor} mercenaryIds={mercenaryIds} />
+                <FieldView formation={formation} assigned={assigned} backups={backupsView} onSlotClick={handleSlotClick} teamColor={teamColor} mercenaryIds={mercenaryIds} showPreference fit={fitBySlot} />
               </div>
 
               <div className="w-full lg:w-60 lg:shrink-0 flex flex-col gap-3 lg:sticky lg:top-20">
@@ -1609,10 +1663,19 @@ function getPositionStyle(label: string, member: Member | null, isMercenary: boo
   };
 }
 
-function FieldView({ formation, assigned, backups, preview = false, onSlotClick, mercenaryIds = new Set() }: {
+const PREF_DOT: Record<PreferenceTier, { color: string; label: string } | null> = {
+  first: { color: "#34d399", label: "1지망" },
+  second: { color: "#60a5fa", label: "2지망" },
+  off: { color: "#fbbf24", label: "선호 외" },
+  unset: null,
+};
+
+function FieldView({ formation, assigned, backups, preview = false, onSlotClick, mercenaryIds = new Set(), showPreference = false, fit }: {
   formation: Formation;
   assigned: Record<string, Member | null>;
   backups?: BackupSlots<Member>; // 있으면 후보가 있는 자리에 +N 표시
+  showPreference?: boolean; // 있으면 선수 원 왼쪽 위에 1지망/2지망/선호 외 점 표시
+  fit?: Record<string, number>; // 자리 id → 적합도 점수. 있으면 선수 원 아래에 점수 표시
   preview?: boolean;
   onSlotClick?: (slot: PositionSlot) => void;
   teamColor?: string;
@@ -1645,6 +1708,12 @@ function FieldView({ formation, assigned, backups, preview = false, onSlotClick,
             onClick={() => isClickable && onSlotClick(slot)}
           >
             <div className="relative">
+              {showPreference && member && (() => {
+                const dot = PREF_DOT[preferenceTier(member, slot.label)];
+                return dot ? (
+                  <span title={dot.label} className="absolute -top-1 -left-1 z-10 w-3 h-3 rounded-full border-2 border-gray-900" style={{ backgroundColor: dot.color }} />
+                ) : null;
+              })()}
               {member?.jersey_number != null && (
                 <span className="absolute -top-1 -right-1 z-10 w-4 h-4 rounded-full bg-gray-900 border border-white/30 text-white text-[8px] font-black flex items-center justify-center leading-none">
                   {member.jersey_number}
@@ -1666,6 +1735,14 @@ function FieldView({ formation, assigned, backups, preview = false, onSlotClick,
             </div>
             {!member && !preview && (
               <span className="text-white/40 text-[9px]">미배정</span>
+            )}
+            {member && fit && fit[slot.id] !== undefined && (
+              <span
+                title="적합도"
+                className={`px-1.5 rounded-md bg-gray-950/80 border border-white/10 font-mono text-[9px] font-bold leading-4 ${fit[slot.id] >= 80 ? "text-emerald-300" : fit[slot.id] >= 50 ? "text-gray-100" : "text-amber-300"}`}
+              >
+                {fit[slot.id]}
+              </span>
             )}
           </div>
         );
