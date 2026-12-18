@@ -18,6 +18,7 @@ import NativePushSettings from "@/components/NativePushSettings";
 import { unregisterWebPush } from "@/components/WebPushRegistrar";
 import { syncAppBadge } from "@/lib/appBadge";
 import PositionSelect from "@/components/PositionSelect";
+import JerseyBoardModal from "@/components/members/JerseyBoardModal";
 import { positionMapFor } from "@/lib/positions";
 import { effectiveSport } from "@/lib/sports";
 
@@ -96,6 +97,7 @@ export default function MyPage() {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [editMode, setEditMode] = useState(false);
+  const [showJerseyBoard, setShowJerseyBoard] = useState(false);
   const [matchingProfile, setMatchingProfile] = useState<MatchingProfile>(defaultMatchingProfile);
   const [matchingSaving, setMatchingSaving] = useState(false);
   const [matchingSaved, setMatchingSaved] = useState(false);
@@ -265,6 +267,13 @@ export default function MyPage() {
 
   return (
     <AppLayout title="마이페이지">
+      {showJerseyBoard && (
+        <JerseyBoardModal
+          initialNumber={jerseyNumber !== "" && Number.isInteger(Number(jerseyNumber)) ? Number(jerseyNumber) : null}
+          onPick={editMode ? n => setJerseyNumber(String(n)) : undefined}
+          onClose={() => setShowJerseyBoard(false)}
+        />
+      )}
       <div className="max-w-3xl mx-auto px-4 py-8 flex flex-col gap-4">
 
         {/* 🔔 알림 섹션 (읽으면 목록에서 바로 사라짐) */}
@@ -454,7 +463,10 @@ export default function MyPage() {
 
             {/* 등번호 */}
             <div>
-              <label className="text-xs text-gray-500 mb-1.5 block uppercase tracking-widest">등번호</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs text-gray-500 uppercase tracking-widest">등번호</label>
+                <button type="button" onClick={() => setShowJerseyBoard(true)} className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold normal-case tracking-normal">쓰는 번호 보기</button>
+              </div>
               {!editMode ? (
                 <div className="bg-gray-800/50 border border-white/5 rounded-xl px-4 py-2.5 text-sm text-white">
                   {jerseyNumber || "미설정"}

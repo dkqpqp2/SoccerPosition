@@ -12,6 +12,7 @@ import AppLayout from "@/components/AppLayout";
 import PositionSelect from "@/components/PositionSelect";
 import ImportMembersDialog from "@/components/members/ImportMembersDialog";
 import CoachingTab from "@/components/members/CoachingTab";
+import JerseyBoardModal from "@/components/members/JerseyBoardModal";
 import { effectiveSport, type Sport } from "@/lib/sports";
 
 interface Member {
@@ -72,6 +73,7 @@ export default function MembersPage() {
   const isOwnerRole = userRole === "owner";
   const canEditJersey = userRole === "owner" || userRole === "president"; // 등번호는 팀장·회장만 입력·수정
   const [showImport, setShowImport] = useState(false); // 다른 내 팀에서 팀원 가져오기(팀장만)
+  const [jerseyBoard, setJerseyBoard] = useState<"view" | "pick" | null>(null); // 등번호 현황판 (view: 보기만, pick: 팀원 폼에서 번호 고르기)
 
   // 계정 연결 모달
   const [linkTarget, setLinkTarget] = useState<Member | null>(null); // 연결할 임의 추가 멤버
@@ -212,6 +214,12 @@ export default function MembersPage() {
     ]}}>
       {/* 상단 버튼 */}
       <div className="flex justify-end gap-2 px-4 pt-4">
+        {tab !== "eval" && tab !== "coaching" && (
+          <button onClick={() => setJerseyBoard("view")}
+            className="bg-white/10 hover:bg-white/15 text-white font-bold px-3 py-1.5 rounded-xl text-sm transition-colors">
+            등번호 현황
+          </button>
+        )}
         {isOwnerRole && tab !== "eval" && tab !== "coaching" && (
           <button onClick={() => setShowImport(true)}
             className="bg-white/10 hover:bg-white/15 text-white font-bold px-3 py-1.5 rounded-xl text-sm transition-colors">
@@ -396,6 +404,15 @@ export default function MembersPage() {
       )}
 
       {/* 모달 폼 */}
+      {jerseyBoard && (
+        <JerseyBoardModal
+          members={members}
+          selfMemberId={jerseyBoard === "pick" ? editId : null}
+          initialNumber={jerseyBoard === "pick" && form.jersey_number !== "" && Number.isInteger(Number(form.jersey_number)) ? Number(form.jersey_number) : null}
+          onPick={jerseyBoard === "pick" ? n => setForm(f => ({ ...f, jersey_number: String(n) })) : undefined}
+          onClose={() => setJerseyBoard(null)}
+        />
+      )}
       {showImport && isOwnerRole && <ImportMembersDialog onClose={() => setShowImport(false)} onDone={() => { void fetchMembers(); }} />}
       {showForm && canManage && (
         <div className="fixed inset-0 z-50 bg-black/70 overflow-y-auto" onClick={() => { setShowForm(false); setEditId(null); setFormError(null); }}>
@@ -427,7 +444,10 @@ export default function MembersPage() {
               </div>
               {canEditJersey ? (
                 <div>
-                  <label className="text-xs text-gray-500 mb-1 block">등번호</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs text-gray-500">등번호</label>
+                    <button type="button" onClick={() => setJerseyBoard("pick")} className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold">쓰는 번호 보기</button>
+                  </div>
                   <input type="number" value={form.jersey_number} onChange={e => setForm({ ...form, jersey_number: e.target.value })}
                     min={0} max={999} inputMode="numeric"
                     className="w-full bg-gray-800 border border-white/10 text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-gray-600 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
