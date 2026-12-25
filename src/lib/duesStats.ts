@@ -46,6 +46,11 @@ export function inMonth<T extends object>(items: T[], key: keyof T, ym: string):
   return items.filter(it => ymOf(String(it[key])) === ym);
 }
 
+/** 날짜 필드가 해당 기간("YYYY" 연도 또는 "YYYY-MM" 월)으로 시작하는 것만. */
+export function inPeriod<T extends object>(items: T[], key: keyof T, period: string): T[] {
+  return items.filter(it => String(it[key]).startsWith(period));
+}
+
 /** 잔액 구성: 들어온 돈(초기 보유 + 회비 + 기타 수입), 나간 돈(지출), 남은 돈. outRatio = 나간 돈 / 들어온 돈 (적자면 1 초과). */
 export function balanceFlow(s: {
   initial_balance: number; total_collected: number; total_income: number; total_expenses: number; balance: number;
