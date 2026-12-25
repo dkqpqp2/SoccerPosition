@@ -9,7 +9,7 @@ import AppLayout from "@/components/AppLayout";
 import DuesPhotoCheckModal from "@/components/DuesPhotoCheckModal";
 import { BalanceHero, CategoryBars, FlowChart, StatTile, won } from "@/components/dues/DuesHud";
 import { HUD } from "@/components/stats/HudCharts";
-import { compactWon, expenseByCategory, inMonth, monthlyFlow } from "@/lib/duesStats";
+import { compactWon, expenseByCategory, inPeriod, monthlyFlow } from "@/lib/duesStats";
 import { effectiveSport, type Sport } from "@/lib/sports";
 import { positionsFor, positionMapFor } from "@/lib/positions";
 
@@ -244,6 +244,7 @@ export default function DuesPage() {
   // 수입·지출 목록 접기/펼치기
   const [showAllIncome, setShowAllIncome] = useState(false);
   const [showAllExpenses, setShowAllExpenses] = useState(false);
+  const [flowAll, setFlowAll] = useState(false); // 수입·지출 탭: true면 연도와 상관없이 전체 기간(요약·카테고리·목록)
   const [flowPick, setFlowPick] = useState<number | null>(null); // 수입·지출 탭: 월별 그래프에서 고른 달(0~11), 선택한 달의 연도 기준
 
   const load = useCallback(async () => {
@@ -271,6 +272,7 @@ export default function DuesPage() {
   }, [month]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setFlowPick(null); }, [month.slice(0, 4)]);
   useEffect(() => {
     fetch("/api/user/profile").then(r => r.json())
       .then(d => { if (d.role === "owner" || d.role === "treasurer") setCanManage(true); })
@@ -455,12 +457,13 @@ export default function DuesPage() {
   const payableCount = members.length - exempt.length;
   const paidRate = payableCount > 0 ? (paid.length / payableCount) * 100 : 0;
 
-  // 수입·지출 탭: 위쪽 월 이동의 연도를 기준으로 월별 그래프를 그리고, 달을 고르면 목록·요약·카테고리를 그 달로 좁힌다
+  // 수입·지출 탭: 위쪽 월 이동의 연도를 기준으로 그래프·요약·카테고리·목록이 모두 그 해만 보여주고, 그래프에서 달을 고르면 그 달로 더 좁힌다
   const flowYear = month.slice(0, 4);
   const flow = monthlyFlow(income, expenses, flowYear);
   const flowYm = flowPick !== null ? `${flowYear}-${String(flowPick + 1).padStart(2, "0")}` : null;
-  const shownIncome = flowYm ? inMonth(income, "received_at", flowYm) : income;
-  const shownExpenses = flowYm ? inMonth(expenses, "used_at", flowYm) : expenses;
+  const scope = flowYm ?? (flowAll ? "" : flowYear); // "" = 전체 기간
+  const shownIncome = inPeriod(income, "received_at", scope);
+  const shownExpenses = inPeriod(expenses, "used_at", scope);
   const shownIncomeSum = shownIncome.reduce((s, r) => s + r.amount, 0);
   const shownExpenseSum = shownExpenses.reduce((s, r) => s + r.amount, 0);
   const shownNet = shownIncomeSum - shownExpenseSum;
@@ -909,12 +912,21 @@ export default function DuesPage() {
                 <div className={`${HUD.panel} p-3`}>
                   <div className="flex items-center justify-between mb-2">
                     <p className="font-mono text-[11px] tracking-widest text-cyan-300/80">
-                      {flowYm ? `CASHFLOW · ${flowYm}` : "CASHFLOW · ALL TIME"}
+                      {`CASHFLOW · ${scope || "ALL TIME"}`}
                     </p>
-                    {flowYm && (
+                    {flowYm ? (
                       <button onClick={() => setFlowPick(null)} className="text-[11px] text-cyan-300/80 hover:text-cyan-200 px-2 py-1 -my-1">
-                        {flowPick! + 1}월만 보는 중 · 전체 보기
+                        {flowPick! + 1}월만 보는 중 · {flowAll ? "전체" : `${flowYear}년`} 보기
                       </button>
+                    ) : (
+                      <div className="flex gap-1 -my-1" role="group" aria-label="보는 기간">
+                        {([[false, `${flowYear}년`], [true, "전체 기간"]] as const).map(([all, label]) => (
+                          <button key={label} onClick={() => setFlowAll(all)} aria-pressed={flowAll === all}
+                            className={`text-[11px] px-2.5 py-1.5 rounded-md border ${flowAll === all ? "border-cyan-400/50 bg-cyan-400/15 text-cyan-200" : "border-transparent text-gray-500 hover:text-white"}`}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     )}
                   </div>
                   <div className="grid grid-cols-3 gap-2">
@@ -934,7 +946,7 @@ export default function DuesPage() {
                 {/* 어디에 썼나 */}
                 {categories.length > 0 && (
                   <div className={`${HUD.panel} p-3`}>
-                    <p className="text-sm font-semibold text-gray-200 mb-2">어디에 썼나요{flowYm ? ` · ${flowPick! + 1}월` : ""}</p>
+                    <p className="text-sm font-semibold text-gray-200 mb-2">어디에 썼나요 · {flowYm ? `${flowPick! + 1}월` : flowAll ? "전체 기간" : `${flowYear}년`}</p>
                     <CategoryBars items={categories} />
                   </div>
                 )}
@@ -1015,8 +1027,8 @@ export default function DuesPage() {
               </div>
             )}
 
-            {flowYm && shownIncome.length === 0 && shownExpenses.length === 0 && (
-              <p className="text-center py-8 text-xs text-gray-600">{flowPick! + 1}월에는 기록된 수입·지출이 없어요</p>
+            {shownIncome.length === 0 && shownExpenses.length === 0 && (income.length > 0 || expenses.length > 0) && (
+              <p className="text-center py-8 text-xs text-gray-600">{flowYm ? `${flowYear}년 ${flowPick! + 1}월` : `${flowYear}년`}에는 기록된 수입·지출이 없어요</p>
             )}
 
             {income.length === 0 && expenses.length === 0 && (
