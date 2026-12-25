@@ -7,6 +7,9 @@ import {
 } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 import DuesPhotoCheckModal from "@/components/DuesPhotoCheckModal";
+import { BalanceHero, CategoryBars, FlowChart, StatTile, won } from "@/components/dues/DuesHud";
+import { HUD } from "@/components/stats/HudCharts";
+import { compactWon, expenseByCategory, inMonth, monthlyFlow } from "@/lib/duesStats";
 import { effectiveSport, type Sport } from "@/lib/sports";
 import { positionsFor, positionMapFor } from "@/lib/positions";
 
@@ -241,6 +244,7 @@ export default function DuesPage() {
   // 수입·지출 목록 접기/펼치기
   const [showAllIncome, setShowAllIncome] = useState(false);
   const [showAllExpenses, setShowAllExpenses] = useState(false);
+  const [flowPick, setFlowPick] = useState<number | null>(null); // 수입·지출 탭: 월별 그래프에서 고른 달(0~11), 선택한 달의 연도 기준
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -451,6 +455,17 @@ export default function DuesPage() {
   const payableCount = members.length - exempt.length;
   const paidRate = payableCount > 0 ? (paid.length / payableCount) * 100 : 0;
 
+  // 수입·지출 탭: 위쪽 월 이동의 연도를 기준으로 월별 그래프를 그리고, 달을 고르면 목록·요약·카테고리를 그 달로 좁힌다
+  const flowYear = month.slice(0, 4);
+  const flow = monthlyFlow(income, expenses, flowYear);
+  const flowYm = flowPick !== null ? `${flowYear}-${String(flowPick + 1).padStart(2, "0")}` : null;
+  const shownIncome = flowYm ? inMonth(income, "received_at", flowYm) : income;
+  const shownExpenses = flowYm ? inMonth(expenses, "used_at", flowYm) : expenses;
+  const shownIncomeSum = shownIncome.reduce((s, r) => s + r.amount, 0);
+  const shownExpenseSum = shownExpenses.reduce((s, r) => s + r.amount, 0);
+  const shownNet = shownIncomeSum - shownExpenseSum;
+  const categories = expenseByCategory(shownExpenses);
+
   // 멤버 행 렌더
   const renderRow = (m: DueMember, isLast: boolean) => {
     const rowKey = m.member_id;
@@ -556,10 +571,10 @@ export default function DuesPage() {
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
 
         {/* 기본 회비 설정 카드 */}
-        <div className="bg-gray-900 rounded-lg p-4 border border-white/5">
+        <div className={`${HUD.panel} p-4`}>
           <div className="flex items-center justify-between mb-2">
             <div>
-              <p className="text-xs text-gray-500 font-semibold uppercase tracking-widest">기본 회비</p>
+              <p className="font-mono text-[11px] tracking-widest text-cyan-300/80">DEFAULT FEE · 기본 회비</p>
               <p className="text-[10px] text-gray-600 mt-0.5">한 번 설정하면 매달 자동 적용</p>
             </div>
             {canManage && !editingDefault && (
@@ -608,7 +623,7 @@ export default function DuesPage() {
 
         {/* 포지션 우대 카드 — 힘든 포지션(야구 포수, 축구 골키퍼 등)의 회비를 면제하거나 깎아 준다 */}
         {(canManage || positionDiscount) && (
-          <div className="bg-gray-900 rounded-lg p-4 border border-white/5">
+          <div className={`${HUD.panel} p-4`}>
             <div className="flex items-center justify-between mb-1">
               <div>
                 <p className="text-xs text-gray-500 font-semibold uppercase tracking-widest">포지션 우대</p>
@@ -687,44 +702,53 @@ export default function DuesPage() {
         )}
 
         {/* 월 네비게이션 */}
-        <div className="flex items-center justify-between bg-gray-900 rounded-lg px-4 py-3 border border-white/5">
+        <div className={`flex items-center justify-between ${HUD.panel} px-3 py-2`}>
           <button onClick={() => setMonth(p => { const pr = prevM(p); return pr < MIN_MONTH ? p : pr; })}
             disabled={month <= MIN_MONTH}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 transition-colors text-lg">‹</button>
+            aria-label="이전 달"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-cyan-300/80 hover:text-white hover:bg-white/5 disabled:opacity-30 transition-colors text-lg">‹</button>
           <div className="text-center">
+            <p className="font-mono text-[11px] tracking-widest text-cyan-300/80">DUES · {month}</p>
             <p className="text-base font-black text-white">{getMonthLabel(month)}</p>
             {month === nowMonth() && <p className="text-[10px] text-emerald-400 font-semibold">이번 달</p>}
           </div>
           <button onClick={() => setMonth(p => nextM(p))}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/5 transition-colors text-lg">›</button>
+            aria-label="다음 달"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-cyan-300/80 hover:text-white hover:bg-white/5 transition-colors text-lg">›</button>
         </div>
 
         {/* 이달 수금 현황 */}
         {!loading && members.length > 0 && (
-          <div className="bg-gray-900 rounded-xl px-4 py-3 border border-white/5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-gray-500 font-semibold">{getMonthLabel(month)} 납부 현황</span>
-              <span className="text-sm font-bold text-emerald-400">{paid.length}/{payableCount}명 · {fmt(monthCollected)}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="flex-1 h-1.5 bg-gray-800 rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-400 rounded-full transition-all duration-500" style={{ width: `${paidRate}%` }} />
+          <div className={`${HUD.panel} px-4 py-3`}>
+            <div className="flex items-end justify-between mb-2">
+              <div>
+                <p className="font-mono text-[11px] tracking-widest text-cyan-300/80">COLLECTION</p>
+                <p className="font-mono text-2xl text-white leading-tight">{paid.length}<span className="text-sm text-gray-500">/{payableCount}명</span></p>
               </div>
-              <span className="text-[10px] text-gray-500 shrink-0">{Math.round(paidRate)}%</span>
+              <div className="text-right">
+                <p className="font-mono text-lg leading-tight" style={{ color: HUD.win }}>{fmt(monthCollected)}</p>
+                <p className="text-[11px] text-[#7fb3cc]">{getMonthLabel(month)} 납부 합계</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2" role="img" aria-label={`납부율 ${Math.round(paidRate)}%`}>
+              <div className="flex-1 h-2 bg-white/[0.05] rounded-full overflow-hidden">
+                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${paidRate}%`, background: HUD.win }} />
+              </div>
+              <span className="font-mono text-xs text-gray-400 shrink-0 w-9 text-right">{Math.round(paidRate)}%</span>
             </div>
           </div>
         )}
 
         {/* 탭 */}
-        <div className="flex gap-1 bg-gray-900 rounded-xl p-1 border border-white/5">
+        <div className={`flex gap-1 ${HUD.panel} p-1`} role="tablist">
           {([
             { key: "payments", label: "납부 현황", icon: CreditCard },
             { key: "expenses", label: "수입·지출", icon: Receipt },
             { key: "balance",  label: "잔액 현황", icon: Wallet },
           ] as const).map(tab => (
-            <button key={tab.key} onClick={() => setActiveTab(tab.key)}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === tab.key ? "bg-emerald-500 text-white shadow" : "text-gray-500 hover:text-white"}`}>
+            <button key={tab.key} onClick={() => setActiveTab(tab.key)} role="tab" aria-selected={activeTab === tab.key}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs font-semibold transition-all ${
+                activeTab === tab.key ? "bg-cyan-400/15 text-cyan-200 border border-cyan-400/40" : "text-gray-500 hover:text-white border border-transparent"}`}>
               <tab.icon size={13} strokeWidth={2} />
               {tab.label}
             </button>
@@ -777,7 +801,7 @@ export default function DuesPage() {
               </div>
             )}
 
-          <div className="bg-gray-900 rounded-lg border border-white/5 overflow-hidden">
+          <div className={`${HUD.panel} overflow-hidden`}>
             {members.length === 0 ? (
               <div className="text-center py-12 text-gray-600 text-sm"><Users size={26} strokeWidth={1.5} className="mx-auto mb-2 opacity-40" /><p>팀원이 없어요</p></div>
             ) : (
@@ -879,55 +903,75 @@ export default function DuesPage() {
               </div>
             )}
 
-            {/* 요약 */}
             {(income.length > 0 || expenses.length > 0) && (
-              <div className="bg-gray-900 rounded-xl px-4 py-3 border border-white/5 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                  <span className="text-xs text-gray-500">기타 수입</span>
-                  <span className="text-sm font-bold text-emerald-400">+{fmt(summary.total_income)}</span>
+              <>
+                {/* 요약: 선택한 달이 있으면 그 달, 없으면 전체 */}
+                <div className={`${HUD.panel} p-3`}>
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="font-mono text-[11px] tracking-widest text-cyan-300/80">
+                      {flowYm ? `CASHFLOW · ${flowYm}` : "CASHFLOW · ALL TIME"}
+                    </p>
+                    {flowYm && (
+                      <button onClick={() => setFlowPick(null)} className="text-[11px] text-cyan-300/80 hover:text-cyan-200 px-2 py-1 -my-1">
+                        {flowPick! + 1}월만 보는 중 · 전체 보기
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <StatTile label="기타 수입" value={`+${compactWon(shownIncomeSum)}`} sub={`${shownIncome.length}건`} title={`기타 수입 +${won(shownIncomeSum)}`} color={HUD.win} />
+                    <StatTile label="지출" value={`−${compactWon(shownExpenseSum)}`} sub={`${shownExpenses.length}건`} title={`지출 −${won(shownExpenseSum)}`} color={HUD.loss} />
+                    <StatTile label="차이" value={`${shownNet > 0 ? "+" : shownNet < 0 ? "−" : ""}${compactWon(Math.abs(shownNet))}`} sub="수입−지출" title={`차이 ${won(shownNet)}`} color={shownNet > 0 ? HUD.win : shownNet < 0 ? HUD.loss : HUD.draw} />
+                  </div>
                 </div>
-                <div className="w-px h-4 bg-white/10" />
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-red-400" />
-                  <span className="text-xs text-gray-500">지출</span>
-                  <span className="text-sm font-bold text-red-400">-{fmt(summary.total_expenses)}</span>
+
+                {/* 월별 그래프 */}
+                <div className={`${HUD.panel} p-3`}>
+                  <p className="text-sm font-semibold text-gray-200 mb-1">{flowYear}년 월별 수입·지출</p>
+                  <FlowChart year={flowYear} flow={flow} picked={flowPick} onPick={setFlowPick} />
+                  <p className="mt-1 text-[10px] text-gray-600 break-keep">기타 수입(벌금·찬조금 등)과 지출만 담겨 있어요. 월 회비는 납부 현황·잔액 현황에서 봐요.</p>
                 </div>
-              </div>
+
+                {/* 어디에 썼나 */}
+                {categories.length > 0 && (
+                  <div className={`${HUD.panel} p-3`}>
+                    <p className="text-sm font-semibold text-gray-200 mb-2">어디에 썼나요{flowYm ? ` · ${flowPick! + 1}월` : ""}</p>
+                    <CategoryBars items={categories} />
+                  </div>
+                )}
+              </>
             )}
 
             {/* 기타 수입 목록 */}
-            {income.length > 0 && (
+            {shownIncome.length > 0 && (
               <div>
-                <p className="text-[10px] text-gray-600 uppercase tracking-widest font-semibold px-1 mb-1.5">기타 수입</p>
-                <div className="bg-gray-900 rounded-lg border border-white/5 overflow-hidden">
-                  {(showAllIncome ? income : income.slice(0, 5)).map((inc, i, arr) => (
-                    <div key={inc.id} className={`flex items-start gap-3 px-4 py-3.5 ${i < arr.length - 1 ? "border-b border-white/[0.03]" : ""}`}>
+                <p className="font-mono text-[11px] tracking-widest text-cyan-300/80 px-1 mb-1.5">INCOME · 기타 수입</p>
+                <div className={`${HUD.panel} overflow-hidden`}>
+                  {(showAllIncome ? shownIncome : shownIncome.slice(0, 5)).map((inc, i, arr) => (
+                    <div key={inc.id} className={`flex items-start gap-3 px-4 py-3 ${i < arr.length - 1 ? "border-b border-cyan-400/10" : ""}`}>
+                      <span className="w-1 self-stretch rounded-full shrink-0" style={{ background: HUD.win }} aria-hidden="true" />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1 flex-wrap">
                           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${INCOME_CATEGORY_COLORS[inc.category] ?? INCOME_CATEGORY_COLORS["기타"]}`}>
                             {inc.category}
                           </span>
-                          <span className="text-[10px] text-gray-600">
-                            {new Date(inc.received_at).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })}
-                          </span>
+                          <span className="font-mono text-[10px] text-gray-500">{inc.received_at.slice(5, 7)}.{inc.received_at.slice(8, 10)}</span>
                         </div>
                         <p className="text-sm font-semibold text-white">{inc.title}</p>
                         {inc.memo && <p className="text-xs text-gray-500 mt-0.5">{inc.memo}</p>}
                         {inc.created_by_name && <p className="text-[10px] text-gray-600 mt-1 flex items-center gap-1"><User size={10} /> {inc.created_by_name}</p>}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-sm font-black text-emerald-400">+{fmt(inc.amount)}</span>
+                        <span className="font-mono text-sm" style={{ color: HUD.win }}>+{fmt(inc.amount)}</span>
                         {canManage && (
-                          <button onClick={() => deleteIncome(inc.id)} className="text-gray-700 hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
+                          <button onClick={() => deleteIncome(inc.id)} aria-label="수입 삭제" className="w-8 h-8 flex items-center justify-center text-gray-700 hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
                         )}
                       </div>
                     </div>
                   ))}
-                  {income.length > 5 && (
+                  {shownIncome.length > 5 && (
                     <button onClick={() => setShowAllIncome(v => !v)}
-                      className="w-full py-2.5 text-xs text-gray-500 hover:text-white font-semibold border-t border-white/[0.03] transition-colors">
-                      {showAllIncome ? "접기 ↑" : `전체 보기 (${income.length}건) ↓`}
+                      className="w-full py-2.5 text-xs text-cyan-300/80 hover:text-cyan-200 font-semibold border-t border-cyan-400/10 transition-colors">
+                      {showAllIncome ? "접기 ↑" : `전체 보기 (${shownIncome.length}건) ↓`}
                     </button>
                   )}
                 </div>
@@ -935,41 +979,44 @@ export default function DuesPage() {
             )}
 
             {/* 지출 목록 */}
-            {expenses.length > 0 && (
+            {shownExpenses.length > 0 && (
               <div>
-                <p className="text-[10px] text-gray-600 uppercase tracking-widest font-semibold px-1 mb-1.5">지출</p>
-                <div className="bg-gray-900 rounded-lg border border-white/5 overflow-hidden">
-                  {(showAllExpenses ? expenses : expenses.slice(0, 5)).map((exp, i, arr) => (
-                    <div key={exp.id} className={`flex items-start gap-3 px-4 py-3.5 ${i < arr.length - 1 ? "border-b border-white/[0.03]" : ""}`}>
+                <p className="font-mono text-[11px] tracking-widest text-cyan-300/80 px-1 mb-1.5">EXPENSE · 지출</p>
+                <div className={`${HUD.panel} overflow-hidden`}>
+                  {(showAllExpenses ? shownExpenses : shownExpenses.slice(0, 5)).map((exp, i, arr) => (
+                    <div key={exp.id} className={`flex items-start gap-3 px-4 py-3 ${i < arr.length - 1 ? "border-b border-cyan-400/10" : ""}`}>
+                      <span className="w-1 self-stretch rounded-full shrink-0" style={{ background: HUD.loss }} aria-hidden="true" />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1 flex-wrap">
                           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${EXPENSE_CATEGORY_COLORS[exp.category] ?? EXPENSE_CATEGORY_COLORS["기타"]}`}>
                             {exp.category}
                           </span>
-                          <span className="text-[10px] text-gray-600">
-                            {new Date(exp.used_at).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })}
-                          </span>
+                          <span className="font-mono text-[10px] text-gray-500">{exp.used_at.slice(5, 7)}.{exp.used_at.slice(8, 10)}</span>
                         </div>
                         <p className="text-sm font-semibold text-white">{exp.title}</p>
                         {exp.memo && <p className="text-xs text-gray-500 mt-0.5">{exp.memo}</p>}
                         {exp.created_by_name && <p className="text-[10px] text-gray-600 mt-1 flex items-center gap-1"><User size={10} /> {exp.created_by_name}</p>}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-sm font-black text-red-400">-{fmt(exp.amount)}</span>
+                        <span className="font-mono text-sm" style={{ color: HUD.loss }}>−{fmt(exp.amount)}</span>
                         {canManage && (
-                          <button onClick={() => deleteExpense(exp.id)} className="text-gray-700 hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
+                          <button onClick={() => deleteExpense(exp.id)} aria-label="지출 삭제" className="w-8 h-8 flex items-center justify-center text-gray-700 hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
                         )}
                       </div>
                     </div>
                   ))}
-                  {expenses.length > 5 && (
+                  {shownExpenses.length > 5 && (
                     <button onClick={() => setShowAllExpenses(v => !v)}
-                      className="w-full py-2.5 text-xs text-gray-500 hover:text-white font-semibold border-t border-white/[0.03] transition-colors">
-                      {showAllExpenses ? "접기 ↑" : `전체 보기 (${expenses.length}건) ↓`}
+                      className="w-full py-2.5 text-xs text-cyan-300/80 hover:text-cyan-200 font-semibold border-t border-cyan-400/10 transition-colors">
+                      {showAllExpenses ? "접기 ↑" : `전체 보기 (${shownExpenses.length}건) ↓`}
                     </button>
                   )}
                 </div>
               </div>
+            )}
+
+            {flowYm && shownIncome.length === 0 && shownExpenses.length === 0 && (
+              <p className="text-center py-8 text-xs text-gray-600">{flowPick! + 1}월에는 기록된 수입·지출이 없어요</p>
             )}
 
             {income.length === 0 && expenses.length === 0 && (
@@ -981,35 +1028,10 @@ export default function DuesPage() {
         {/* ── 잔액 현황 탭 ── */}
         {!loading && activeTab === "balance" && (
           <div className="space-y-3">
-            <div className="bg-gray-900 rounded-lg p-5 border border-white/5">
-              <p className="text-xs text-gray-500 mb-1">현재 잔액</p>
-              <p className={`text-4xl font-black mb-4 ${summary.balance >= 0 ? "text-emerald-400" : "text-red-400"}`}>{fmt(summary.balance)}</p>
-              <div>
-                <div className="flex items-center justify-between py-3 border-t border-white/5">
-                  <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-gray-400 shrink-0" /><span className="text-sm text-gray-400">초기 보유 금액</span></div>
-                  <span className="text-sm font-bold text-gray-300">+{fmt(summary.initial_balance)}</span>
-                </div>
-                <div className="flex items-center justify-between py-3 border-t border-white/5">
-                  <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" /><span className="text-sm text-gray-400">회비 납부 합계</span></div>
-                  <span className="text-sm font-bold text-emerald-400">+{fmt(summary.total_collected)}</span>
-                </div>
-                <div className="flex items-center justify-between py-3 border-t border-white/5">
-                  <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" /><span className="text-sm text-gray-400">기타 수입 (벌금·찬조금 등)</span></div>
-                  <span className="text-sm font-bold text-emerald-400">+{fmt(summary.total_income)}</span>
-                </div>
-                <div className="flex items-center justify-between py-3 border-t border-white/5">
-                  <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-red-400 shrink-0" /><span className="text-sm text-gray-400">총 지출</span></div>
-                  <span className="text-sm font-bold text-red-400">-{fmt(summary.total_expenses)}</span>
-                </div>
-                <div className="flex items-center justify-between py-3 border-t border-white/5">
-                  <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-white/30 shrink-0" /><span className="text-sm text-white font-semibold">잔액</span></div>
-                  <span className={`text-sm font-black ${summary.balance >= 0 ? "text-emerald-400" : "text-red-400"}`}>{fmt(summary.balance)}</span>
-                </div>
-              </div>
-            </div>
+            <BalanceHero summary={summary} />
 
             {canManage && (
-              <div className="bg-gray-900 rounded-lg p-4 border border-white/5">
+              <div className={`${HUD.panel} p-4`}>
                 <div className="flex items-center justify-between mb-2">
                   <div>
                     <p className="text-sm font-semibold text-white">초기 보유 금액</p>
